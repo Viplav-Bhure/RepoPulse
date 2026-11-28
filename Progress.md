@@ -4,8 +4,8 @@
 
 | | |
 | --- | --- |
-| **Last updated** | 2026-11-11 |
-| **Updated by** | AI builder (S3c container verification close-out) |
+| **Last updated** | 2026-11-29 |
+| **Updated by** | AI builder (S4 discovery fix round) |
 | **Placement** | Repository root, next to `AGENTS.md` |
 
 ---
@@ -14,11 +14,11 @@
 
 | | |
 | --- | --- |
-| **Overall status** | Phase 2 in progress (S4 planning next) |
+| **Overall status** | Phase 2 in progress (S5 planning next) |
 | **Current phase** | Phase 2 - Analysis Core |
-| **Next task** | S4 planning (PLAN ONLY) |
+| **Next task** | S5 planning (PLAN ONLY) |
 | **Blocked?** | No |
-| **Last human approval** | 2026-11-08, S2 schema/lifecycle decisions and Compose migration gate |
+| **Last human approval** | 2026-11-29, S4 decision P43 |
 
 ---
 
@@ -46,11 +46,11 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 
 | | |
 | --- | --- |
-| **Task ID** | S4 planning |
-| **Title** | File discovery and source/test classification |
+| **Task ID** | S5 planning |
+| **Title** | Metrics and G0 extractor integration |
 | **Status** | Planning (PLAN ONLY) |
-| **Plan** | Prepare the S4 plan for tasks 2.12-2.14 only; do not implement before plan review. |
-| **Notes / problems** | S3 (S3a-S3c) is complete and awaiting human commit. S4 note: write a handoff message to a new chat when S4 completes. |
+| **Plan** | Prepare the S5 plan for tasks 2.18-2.20 only; do not implement before plan review. |
+| **Notes / problems** | S4 tasks 2.12-2.14 are implemented and awaiting human commit. S4 completion requires a handoff message to a new chat. S3c commit status correction is recorded in section 4. |
 
 ### Phase 2 approved stage map
 
@@ -78,6 +78,10 @@ Record each finished task by **ID only** (the task text lives in `Phases.md`; do
 
 | Task ID | Date | PR / commit | Tests run and result | Notes |
 |---|---|---|---|---|
+| 2.12 | 2026-11-28 | awaiting human commit | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Discovery warnings apply only to directories and supported-extension candidates; entry/depth boundaries match `scan_tree` on non-excluded trees. |
+| 2.13 | 2026-11-28 | awaiting human commit | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Language mapping matches clone-supported extensions; P43 unsupported-file handling verified. |
+| 2.14 | 2026-11-28 | awaiting human commit | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Source/test classification verified. |
+| S3c correction | 2026-11-28 | `70651131965d63c06a037afaa4c4ee9ec01254f9` | No new tests run; the human-verified S3c result remains recorded below. | Correcting note: read-only git log confirms S3c is committed; the earlier awaiting-human-commit status is stale. |
 | 2.7 | 2026-11-09 | `218b199` | Focused S3a tests: 103 passed, 1 skipped; malformed `private` values rejected. | GitHub repository-ID precheck and public/size validation. |
 | 2.8 | 2026-11-09 | `218b199` | Focused S3a tests: 103 passed, 1 skipped; local full-history clone, commit SHA, symlink-entry checkout, and exit-code mapping verified. | Hardened subprocess clone; no network or repository code executed. |
 | 2.9 | 2026-11-09 | `218b199` | Focused S3a tests: 103 passed, 1 skipped; tolerant monitor, strict scan, process cleanup on scan exception, and post-clone total-size cap verified. | Uses the P16 size bases and exact too-large message. |
@@ -188,6 +192,16 @@ The full schedule is in `Phases.md` section 3. The AI must **ask** for each deci
 | S3b config test scope | S3b | Decided (human, 2026-11-09) | Do not refactor module-level settings construction in S3b; settings tests use `Settings(_env_file=None, ...)`. Record the import-time `.env` read as a Phase 7 Watch 7 hardening item. |
 | S8 workspace bindings | S8 | Decided (human, 2026-11-09) | Never pass `test_source_override`; pass S4's `is_excluded` into the supported-file count; clean up in `finally` after clone timeout handling kills/reaps Git; pass cleanup_run_dir the exact Path returned by create_run_dir; map `SourceReadError` to S4 skip warnings. Log counts only and avoid event fields ending in code, state, token, cookie, secret, key, or verifier; use `reason`, not `error_code`. |
 | S3c bindings | S3c | Decided (human, 2026-11-09) | Git stderr is discarded (P17). When cloning a real repo, if a failure cannot be diagnosed from the exit code, ask the human before capturing any stderr. The TEMP_CLONE_DIR tmpfs mount must use uid=10001,gid=10001,mode=0700. As UID 10001 verify prepare_temp_root, create_run_dir, a real clone, cleanup, sweep, and read_source_file; confirm container filesystem st_nlink == 1. Re-prove shutil.rmtree POSIX symlink safety. |
+| P34 discovery warnings | S4 | Decided (human, 2026-11-28) | Emit one nonzero warning per reason at stage discovery in code order; first applicable reason only. A pruned directory counts once, not its unseen descendants. skip_counts contains nonzero code counts only and no paths. Messages: path_too_long `Skipped {count} path(s) longer than 1024 characters.`; unsafe_path `Skipped {count} unsafe or non-regular path(s).`; file_too_large `Skipped {count} file(s) above the configured size limit.`; binary_file `Skipped {count} binary file(s).`; minified_file `Skipped {count} minified file(s).`; unreadable_file `Skipped {count} unreadable file(s).`; unsupported_files `This repository contains unsupported files. Supported files were analyzed.` (no count). |
+| P35 discovery exclusions | S4 | Decided (human, 2026-11-28) | Ignore exact case-sensitive names at any depth: .git, node_modules, dist, build, .next, __pycache__, venv, .venv, .tox, .mypy_cache, .pytest_cache, .ruff_cache, .nuxt, .turbo, .cache, coverage, htmlcov, site-packages, bower_components. This also excludes a file named .git. Phase 3 coverage reading does not use this predicate. |
+| P36 file kind | S4 | Decided (human, 2026-11-28) | Store files.file_kind as source or test. Compare directory segments and filenames in lowercase. Test directories: test, tests, __tests__, spec, specs. Test filenames: test_*.py, *_test.py, conftest.py, *.test.*, *.spec.*. |
+| P37 unsupported count | S4 | Decided (human, 2026-11-28) | Count regular non-ignored files with lowercase extensions .go, .java, .kt, .kts, .rb, .rs, .c, .h, .cc, .cpp, .hpp, .cs, .php, .swift, .scala, .dart, .lua, .vue, .svelte; extension only, no reads. Unsupported files are counted only under unsupported_files, not path or content skip codes. |
+| P38 discovery content checks | S4 | Decided (human, 2026-11-28) | Read each size-eligible supported candidate once through the injected safe reader, one at a time, and retain no content. Binary means NUL in the first 8192 bytes. Minified means filename matches *.min.* with a supported final extension, or size > 5120 bytes and average bytes.splitlines() length excluding terminators > 300. Empty files are not minified. |
+| P39 generated files and symlinks | S4 | Decided (human, 2026-11-28) | Add no generated-file exclusions; analyze .d.ts and *_pb2.py. Do not detect symlinks through Git. With core.symlinks=false, a symlink blob may appear as a regular text file; report for S9/Phase 7. |
+| P40 exclusion callback | S4 | Decided (human, 2026-11-28) | is_excluded accepts Path or str plus optional unused is_dir=False. Do not change clone.py; pass the predicate directly to count_supported_files. |
+| P41 source-file size cap | S4 | Decided (human, 2026-11-28) | Use P2 MAX_SOURCE_FILE_SIZE_BYTES=1048576 (1 MiB); Phases.md 2.12 [Open] marker is stale. Pass the cap as a discovery parameter. |
+| P42 generated-file precedence | S4 | Decided (human, 2026-11-28) | P39 governs S4 over the generic "generated files" exclusion in Architecture.md 10.3. |
+| P43 unsupported-extension warnings | S4 | Decided (human, 2026-11-29) | A regular file with a P37 unsupported extension is counted only in unsupported_count; it is never read and never gets a path or link warning. |
 | Q1 run creation time | S2 | Decided (human, 2026-11-08) | analysis_runs.created_at is timestamptz NOT NULL DEFAULT now(). |
 | Q2 commit SHA type | S2 | Decided (human, 2026-11-08) | commit_sha is nullable String(64). |
 | Q3 file path uniqueness and limit | S2 and S4 | Decided (human, 2026-11-08) | UNIQUE (analysis_id, path); no separate files.analysis_id index. S4 skips paths longer than 1024 characters with a warning. |
@@ -215,7 +229,7 @@ Later decisions (aggregation rule, risk thresholds, ML targets, graph layout, Op
 | Watch 4 | PowerShell may wrap normal Docker Compose stderr progress as `NativeCommandError`, including when a command succeeds. | Check the saved command log and native exit code before treating the wrapper as a failure. | Observed |
 | Watch 5 | npm flags `eslint@9.39.5` as deprecated in CI ("no longer supported"). | Review in Phase 7. | Open |
 | Watch 6 | Tree-sitter core/grammar compatibility: the Phase 2 smoke test must parse a LARGE file and walk every node, not a tiny sample. | S1 smoke passed: 10 parse-and-walk runs per grammar at 1,048,554-1,048,575 bytes; 439,726-638,261 nodes/run; zero errors; 16.640-19.553 seconds per grammar (see task 2.15). | Open |
-| Watch 7 | Phase 7 hardening list (from the Phase 1 review) | Page cap and `affiliation=owner` in the GitHub client; expired-session DELETE on every request; no per-user session cap and no revocation of older sessions at login; no rate limiting on login/callback; `__Host-` cookie prefix; log redaction over-matches names such as `status_code` (`_sensitive_key` suffix `code`) and drops tracebacks (`SensitiveDataFilter` clears `exc_info`); Uvicorn 0.54.0 `AccessFormatter` unpacks five access args, while the old filter cleared them, raising ValueError. L1 preserves/redacts valid five-tuples; traceback dropping and name over-matching remain unchanged. Also: normalize the `FRONTEND_URL` origin (lowercase, default ports); verify empty-repository detection (`default_branch`) with a real empty repository; move the shared HTTP transport out of `app/auth/oauth.py`; remove the unused `_validate_callback_uri`; importing `app.config` constructs `Settings()` and reads `.env`, so config tests are not fully `.env`-free. | Open |
+| Watch 7 | Phase 7 hardening list (from the Phase 1 review) | Page cap and `affiliation=owner` in the GitHub client; expired-session DELETE on every request; no per-user session cap and no revocation of older sessions at login; no rate limiting on login/callback; `__Host-` cookie prefix; log redaction over-matches names such as `status_code` (`_sensitive_key` suffix `code`) and drops tracebacks (`SensitiveDataFilter` clears `exc_info`); Uvicorn 0.54.0 `AccessFormatter` unpacks five access args, while the old filter cleared them, raising ValueError. L1 preserves/redacts valid five-tuples; traceback dropping and name over-matching remain unchanged. Also: normalize the `FRONTEND_URL` origin (lowercase, default ports); verify empty-repository detection (`default_branch`) with a real empty repository; move the shared HTTP transport out of `app/auth/oauth.py`; remove the unused `_validate_callback_uri`; importing `app.config` constructs `Settings()` and reads `.env`, so config tests are not fully `.env`-free. Discovery path validation does not reject Unicode format/bidi characters (category Cf); consider in Phase 7. | Open |
 | Watch 8 | Tree-sitter parsing is in-process for Phase 2, so a native crash can terminate the API process. | Phase 7: assess subprocess parse isolation and container restart policy. Phase 2 evidence: callback-path parse crashed natively (0xC0000005) on Windows with tree-sitter 0.25.2; cause unknown; path not used. | Open |
 
 ---
@@ -241,9 +255,10 @@ Later decisions (aggregation rule, risk thresholds, ML targets, graph layout, Op
 7. `Architecture.md` 27.2 uses `current_stage`, omits `error_code`, `warnings`, `file_kind`, and `masked_excerpt`, and marks failed-run retention open despite the decision in this file. Update it during close-out.
 8. `Architecture.md` 28 lists `completed` as a stage; remove it during close-out and use the 13 decided stages.
 9. `Phases.md` 2.8 says `TEMP_CLONE_DIR/<run_id>`, while `Architecture.md` 35 shows `<run_dir>/repository`; P12 selects the nested checkout. Reconcile the text later.
-10. `Phases.md` 2.12 marks the source-file size cap [Open], while Progress 5.2 P2 records 1 MiB.
+10. `Phases.md` 2.12 marks the source-file size cap [Open], while Progress 5.2 P2 and P41 decide 1 MiB; correct the stale marker during an approved documentation update.
 11. `Architecture.md` 35 uses `/tmp/repopulse`; the decided default is `<system temp>/repopulse-clones`.
 12. `Phases.md` 2.9 does not specify the separate precheck, during-clone, and post-clone size bases; P16 records them.
+13. `Architecture.md` 10.3 generically excludes "generated files"; S4 P39 says to analyze .d.ts and *_pb2.py and add no generated-file exclusions. Clarify the generic rule during an approved documentation update.
 
 ---
 
@@ -253,6 +268,8 @@ Newest first. One entry per session. Keep entries short.
 
 | Date | Session summary | Tasks touched | Open questions raised |
 |---|---|---|---|
+| 2026-11-29 | Fixed discovery candidate warning scope, removed dead code, added extension/language and exact limit-boundary tests, recorded P43, and added the Watch 7 Unicode-format-character note. Focused tests: 18 passed, 7 skipped with `--noconftest`; Ruff check/format and `git diff --check` passed. | 2.12-2.14; S4 fix round | S5 planning (PLAN ONLY); handoff to a new chat after S4. |
+| 2026-11-28 | Implemented S4 discovery and source/test classification. Focused discovery tests with `--noconftest`: 16 passed, 6 skipped (Windows-incompatible backslash/control/surrogate names, symlink, FIFO, and case-distinct cases); Ruff check and format check passed. Recorded P34-P42. No PRD, Architecture, or Phases files changed. | 2.12-2.14; S4 | S5 planning (PLAN ONLY); handoff to a new chat after S4. |
 | 2026-11-11 | Human verified S3c inside the backend image as UID 10001 using the backend Compose tmpfs: script exit 0, 23 checks, 0 failures. Both representative public repositories cloned and were cleaned up successfully; 0.3 s tree-kill, symlink-safe cleanup, unsafe reads, orphan sweep, owner/mode, and st_nlink checks passed; no Git process remained or traceback occurred. P13 closed with measured ratios 1.21-2.12; P31 capacity confirmed. S3 complete; next is S4 planning (PLAN ONLY). | S3c | None. |
 | 2026-11-10 | Added S3c container-verification tooling and the backend-only 256 MiB tmpfs mount. Ruff check/format, py_compile, quiet Compose config, diff, and ASCII/LF checks passed; the script was not run and no Docker workload was run. Human container verification is pending using the two recorded public repositories. | S3c | Human container run; then S4 planning (PLAN ONLY). |
 | 2026-11-09 | Implemented S3b (2.10-2.11): agent focused workspace/clone tests 71 passed, 8 skipped with `--noconftest`; human-verified full backend suite against throwaway PostgreSQL 17 (`REQUIRE_TEST_DATABASE=1`) 344 passed, 8 skipped (all Windows-only); human-verified `test_config.py` and `test_health.py` in that run; ML tests 29 passed and JM1 hash unchanged. Human verified Compose startup as UID 10001: `/tmp/repopulse-clones` was `drwx------` owner `app`, sweep counts were all zero, `/health` returned `ok`, and no traceback occurred. POSIX rmtree behavior was verified by the human in the production container; Linux CI and S3c as UID 10001 must re-prove it. | 2.10-2.11; S3b | S3c Docker verification and tmpfs sizing. |
