@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | **Last updated** | 2026-11-29 |
-| **Updated by** | AI builder (S4 discovery fix round) |
+| **Updated by** | AI builder (S5a metrics fix round) |
 | **Placement** | Repository root, next to `AGENTS.md` |
 
 ---
@@ -14,11 +14,11 @@
 
 | | |
 | --- | --- |
-| **Overall status** | Phase 2 in progress (S5 planning next) |
+| **Overall status** | Phase 2 in progress (S5a implemented; awaiting human commit) |
 | **Current phase** | Phase 2 - Analysis Core |
-| **Next task** | S5 planning (PLAN ONLY) |
+| **Next task** | S5b G0 extractor wrapper and final equivalence verification |
 | **Blocked?** | No |
-| **Last human approval** | 2026-11-29, S4 decision P43 |
+| **Last human approval** | 2026-11-29, S5 decisions P44-P51 and G0 line-count compatibility |
 
 ---
 
@@ -46,11 +46,11 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 
 | | |
 | --- | --- |
-| **Task ID** | S5 planning |
+| **Task ID** | S5a |
 | **Title** | Metrics and G0 extractor integration |
-| **Status** | Planning (PLAN ONLY) |
-| **Plan** | Prepare the S5 plan for tasks 2.18-2.20 only; do not implement before plan review. |
-| **Notes / problems** | S4 tasks 2.12-2.14 are implemented and awaiting human commit. S4 completion requires a handoff message to a new chat. S3c commit status correction is recorded in section 4. |
+| **Status** | Implemented; awaiting human commit |
+| **Plan** | Implemented the canonical pure metrics extractor and tests for tasks 2.18, 2.18b, 2.19, and 2.20. No ML wrapper, schema, CI, or dependency changes. |
+| **Notes / problems** | Focused tests: 24 passed. Ruff check and format check passed. Differential: 229 files, 1,852 units, 0 unexpected mismatches; no Python wildcard-case files or unusable files. S5b remains pending. |
 
 ### Phase 2 approved stage map
 
@@ -62,13 +62,14 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 | S3b | Temp directory lifecycle, orphan sweep, and safe reads (2.10-2.11) |
 | S3c | Docker verification and tmpfs sizing (after S3 implementation; not part of 2.7-2.9) |
 | S4 | Discovery and source/test classification (2.12-2.14) |
-| S5 | Metrics and G0 extractor integration (2.18-2.20) |
+| S5a | Canonical metrics extractor (2.18, 2.18b, 2.19, 2.20) |
+| S5b | ML G0 wrapper and final equivalence verification (continuation of 2.20) |
 | S6 | Static rules and duplicate detection (2.21-2.24) |
 | S7 | Security checks (2.25-2.28) |
 | S8 | Pipeline, background run, deadline, API, retention, and logging (2.3, 2.4, 2.6, 2.29-2.33) |
 | S9 | Exit run on a real small repository and close-out |
 
-Each stage starts in a new agent chat with PLAN ONLY; review the plan before implementation. S3c container validation is complete as UID 10001. S4 completion requires a handoff message to a new chat. S5 must preserve all 29 ML tests, the ML final-set output, and JM1 hash byte-identically.
+Each stage starts in a new agent chat with PLAN ONLY; review the plan before implementation. S3c container validation is complete as UID 10001. S4 completion requires a handoff message to a new chat. S5b must preserve all 29 ML tests, the ML final-set output, and JM1 hash byte-identically; it must report whether the P51 correction changes any 0.9.9 aggregates or G0 fixture output.
 
 ---
 
@@ -78,9 +79,9 @@ Record each finished task by **ID only** (the task text lives in `Phases.md`; do
 
 | Task ID | Date | PR / commit | Tests run and result | Notes |
 |---|---|---|---|---|
-| 2.12 | 2026-11-28 | awaiting human commit | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Discovery warnings apply only to directories and supported-extension candidates; entry/depth boundaries match `scan_tree` on non-excluded trees. |
-| 2.13 | 2026-11-28 | awaiting human commit | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Language mapping matches clone-supported extensions; P43 unsupported-file handling verified. |
-| 2.14 | 2026-11-28 | awaiting human commit | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Source/test classification verified. |
+| 2.12 | 2026-11-28 | `69d4963`; committed | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Discovery warnings apply only to directories and supported-extension candidates; entry/depth boundaries match `scan_tree` on non-excluded trees. |
+| 2.13 | 2026-11-28 | `69d4963`; committed | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Language mapping matches clone-supported extensions; P43 unsupported-file handling verified. |
+| 2.14 | 2026-11-28 | `69d4963`; committed | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Source/test classification verified. |
 | S3c correction | 2026-11-28 | `70651131965d63c06a037afaa4c4ee9ec01254f9` | No new tests run; the human-verified S3c result remains recorded below. | Correcting note: read-only git log confirms S3c is committed; the earlier awaiting-human-commit status is stale. |
 | 2.7 | 2026-11-09 | `218b199` | Focused S3a tests: 103 passed, 1 skipped; malformed `private` values rejected. | GitHub repository-ID precheck and public/size validation. |
 | 2.8 | 2026-11-09 | `218b199` | Focused S3a tests: 103 passed, 1 skipped; local full-history clone, commit SHA, symlink-entry checkout, and exit-code mapping verified. | Hardened subprocess clone; no network or repository code executed. |
@@ -95,6 +96,10 @@ Record each finished task by **ID only** (the task text lives in `Phases.md`; do
 | 2.15 | 2026-11-07 | `fa8c7a5` | Full backend pytest: 188 passed, 49 PostgreSQL tests skipped because `TEST_DATABASE_URL` was not configured; Linux CPython 3.12 manylinux dry run found wheels for all four pins. | Tree-sitter 0.25.2 uses a new Parser and Language per call; Q5 per-parse deadline support was dropped by the human, so parsing uses plain bytes only. Watch 6: 10 runs per grammar at 1,048,554-1,048,575 bytes; 439,726-638,261 nodes per run; zero errors; 16.640-19.553 seconds per grammar. |
 | 2.16 | 2026-11-07 | `fa8c7a5` | Full backend pytest: 188 passed. `pytest ml\tests`: 29 passed. | Iterative TreeCursor traversal; grammar node and field names verified against installed Language metadata. Q5 per-parse deadline support was dropped by the human. |
 | 2.17 | 2026-11-07 | `fa8c7a5` | Error cutoff, invalid UTF-8, and empty-file cases passed in parser tests; 3,000-level nesting and 100 malformed declarations passed their isolated tests. | G0 records parse-error files and ERROR/MISSING node counts but gives no usability cutoff; use <=1 combined ERROR/MISSING node as usable and >=2 as unusable. Q5 per-parse deadline support was dropped by the human. |
+| 2.18 | 2026-11-29 | awaiting human commit | Focused metrics tests: 24 passed; Ruff check and format check passed; differential: 229 files and 1,852 units, 0 unexpected mismatches. | Cyclomatic complexity follows G0/P9; hand-counted Python, JavaScript, TypeScript, and TSX cases pass. The working tree contained no Python unguarded-wildcard cases. |
+| 2.18b | 2026-11-29 | awaiting human commit | Focused metrics tests: 24 passed, including CRLF/LF and hard-coded pre-S5b G0 expectations for U+2028/form-feed/CRLF; differential: no line-class mismatches. | Decode UTF-8 with replacement only to compute G0-compatible physical line counts; parser receives raw bytes. Line-type counts remain in memory only. |
+| 2.19 | 2026-11-29 | awaiting human commit | Focused metrics tests: 24 passed; G0 fixtures pass, including the empty-unit fixture; differential: no Python wildcard-case files and no unexpected mismatches. | Python unguarded wildcard `case _:` is a default; guarded wildcard and non-default cases count. JS/TS `switch_case` counts; `switch_default` does not. |
+| 2.20 | 2026-11-29 | awaiting human commit | Focused metrics tests: 24 passed; Ruff check and format check passed; differential: 229 files, 1,852 units, 0 unexpected mismatches, 0 unusable files. | Canonical gated and ungated APIs return frozen in-memory results; the clean-process import test confirms `app.config` is not loaded. S2 fields map to loc/functions/classes/imports/complexity. The ML wrapper remains S5b. |
 | 1.14 | 2026-10-23 | `deb9d96`; committed and CI-green | Manual browser/API verification completed: Compose build succeeded; services healthy; frontend and docs 200; health 200; unauthenticated auth and repository routes 401; callback without parameters 400; OAuth login and callback redirect succeeded after local OAuth App configuration correction; authenticated `/auth/me` and `/repositories` returned 200; logout 204 twice and post-logout routes 401; CORS allow/deny checks passed; log scan found no credential patterns | Backend/API verification only; frontend remains a placeholder. Archived/empty repository behavior was not separately observed in the real browser flow; automated tests cover those states. No secrets, tokens, cookies, or authorization-code values were printed or added to files. |
 | 1.13 | 2026-10-23 | `2be3658`; committed and CI-green | Contract-only change; no new focused tests; full backend pytest: 147 passed, 46 skipped because `TEST_DATABASE_URL` was unavailable; Ruff check and format check passed; `git diff --check` passed | Implemented and locally verified. |
 | 1.12 | 2026-10-23 | `229e5e7`; committed and CI-green | Focused authorization tests: 5 skipped because `TEST_DATABASE_URL` was unavailable; full backend pytest: 147 passed, 46 skipped; Ruff check and format check passed; `git diff --check` passed | Implemented, committed as 229e5e7, and CI-green. |
@@ -202,6 +207,15 @@ The full schedule is in `Phases.md` section 3. The AI must **ask** for each deci
 | P41 source-file size cap | S4 | Decided (human, 2026-11-28) | Use P2 MAX_SOURCE_FILE_SIZE_BYTES=1048576 (1 MiB); Phases.md 2.12 [Open] marker is stale. Pass the cap as a discovery parameter. |
 | P42 generated-file precedence | S4 | Decided (human, 2026-11-28) | P39 governs S4 over the generic "generated files" exclusion in Architecture.md 10.3. |
 | P43 unsupported-extension warnings | S4 | Decided (human, 2026-11-29) | A regular file with a P37 unsupported extension is counted only in unsupported_count; it is never read and never gets a path or link warning. |
+| P44 ML wrapper import | S5b | Decided (human, 2026-11-29) | The ML wrapper resolves `<repo>/backend` from its own `__file__`, appends it to `sys.path` only if absent, and imports `app.analyzer.metrics`. No packaging, CI, or requirements edits. |
+| P45 concrete definitions | S5a | Decided (human, 2026-11-29) | Per-file function count includes concrete definitions with block bodies, nested included. Exclude TypeScript overload signatures, `function_type`, and other bodyless nodes. |
+| P46 unusable parse result | S5a | Decided (human, 2026-11-29) | At least 2 combined ERROR and MISSING nodes makes a file unusable. Return an explicit unusable result with no metrics or vectors; every result carries `parse_error_count`. |
+| P47 line-type persistence | S5a | Decided (human, 2026-11-29) | Line-type counts are returned in memory only and are never persisted. For G0-compatible physical line counts, decode UTF-8 with `errors="replace"` only for `splitlines()`; parser input remains raw bytes. Do not strip a BOM in this counting decode. |
+| P48 complexity aggregation | S5a | Decided (human, 2026-11-29) | Each definition's complexity uses the G0 `v(g)` rule over its full subtree, including nested definitions. File complexity is the maximum over concrete definitions and is NULL when there are none. A module-level unit is not a function and does not affect file complexity. |
+| P49 definition records | S5a | Decided (human, 2026-11-29) | Return nested-inclusive records `(name, start_line, end_line, loc, complexity)` ordered by start line. `loc` is total physical lines in the unit span, including the signature. Definition and function-unit line numbers use parser rows; a module unit's `end_line` follows G0's decoded physical-line count and can differ from the parser root's end row. |
+| P50 S5 split and APIs | S5a/S5b | Decided (human, 2026-11-29) | S5a implements `metrics.py` with temporary duplication allowed and no ML edits; expose a public usability-gated function and an internal ungated function for S5b and differential checks. |
+| P51 G0 decision rules | S5a/S5b | Decided (human, 2026-11-29) | G0 governs. Python `case_clause` counts unless its only pattern is an unguarded `_`; guarded wildcard cases count. JS/TS `switch_case` counts; `switch_default` does not. The legacy ML extractor's Python default-case behavior is a defect to fix in S5b. |
+| S8 metrics input | S8 | Decided (human, 2026-11-29) | Pass raw bytes to `extract_metrics`. P19 `decode_source_bytes` uses `utf-8-sig` and strips a BOM; metrics uses UTF-8 with replacement for line counting and preserves the BOM. Do not pass decoded text to metrics. |
 | Q1 run creation time | S2 | Decided (human, 2026-11-08) | analysis_runs.created_at is timestamptz NOT NULL DEFAULT now(). |
 | Q2 commit SHA type | S2 | Decided (human, 2026-11-08) | commit_sha is nullable String(64). |
 | Q3 file path uniqueness and limit | S2 and S4 | Decided (human, 2026-11-08) | UNIQUE (analysis_id, path); no separate files.analysis_id index. S4 skips paths longer than 1024 characters with a warning. |
@@ -229,7 +243,7 @@ Later decisions (aggregation rule, risk thresholds, ML targets, graph layout, Op
 | Watch 4 | PowerShell may wrap normal Docker Compose stderr progress as `NativeCommandError`, including when a command succeeds. | Check the saved command log and native exit code before treating the wrapper as a failure. | Observed |
 | Watch 5 | npm flags `eslint@9.39.5` as deprecated in CI ("no longer supported"). | Review in Phase 7. | Open |
 | Watch 6 | Tree-sitter core/grammar compatibility: the Phase 2 smoke test must parse a LARGE file and walk every node, not a tiny sample. | S1 smoke passed: 10 parse-and-walk runs per grammar at 1,048,554-1,048,575 bytes; 439,726-638,261 nodes/run; zero errors; 16.640-19.553 seconds per grammar (see task 2.15). | Open |
-| Watch 7 | Phase 7 hardening list (from the Phase 1 review) | Page cap and `affiliation=owner` in the GitHub client; expired-session DELETE on every request; no per-user session cap and no revocation of older sessions at login; no rate limiting on login/callback; `__Host-` cookie prefix; log redaction over-matches names such as `status_code` (`_sensitive_key` suffix `code`) and drops tracebacks (`SensitiveDataFilter` clears `exc_info`); Uvicorn 0.54.0 `AccessFormatter` unpacks five access args, while the old filter cleared them, raising ValueError. L1 preserves/redacts valid five-tuples; traceback dropping and name over-matching remain unchanged. Also: normalize the `FRONTEND_URL` origin (lowercase, default ports); verify empty-repository detection (`default_branch`) with a real empty repository; move the shared HTTP transport out of `app/auth/oauth.py`; remove the unused `_validate_callback_uri`; importing `app.config` constructs `Settings()` and reads `.env`, so config tests are not fully `.env`-free. Discovery path validation does not reject Unicode format/bidi characters (category Cf); consider in Phase 7. | Open |
+| Watch 7 | Phase 7 hardening list (from the Phase 1 review) | Page cap and `affiliation=owner` in the GitHub client; expired-session DELETE on every request; no per-user session cap and no revocation of older sessions at login; no rate limiting on login/callback; `__Host-` cookie prefix; log redaction over-matches names such as `status_code` (`_sensitive_key` suffix `code`) and drops tracebacks (`SensitiveDataFilter` clears `exc_info`); Uvicorn 0.54.0 `AccessFormatter` unpacks five access args, while the old filter cleared them, raising ValueError. L1 preserves/redacts valid five-tuples; traceback dropping and name over-matching remain unchanged. Also: normalize the `FRONTEND_URL` origin (lowercase, default ports); verify empty-repository detection (`default_branch`) with a real empty repository; move the shared HTTP transport out of `app/auth/oauth.py`; remove the unused `_validate_callback_uri`; importing `app.config` constructs `Settings()` and reads `.env`, so config tests are not fully `.env`-free. Discovery path validation does not reject Unicode format/bidi characters (category Cf); consider in Phase 7. Metrics `loc` follows G0 `str.splitlines()` semantics: form feed, U+2028, and U+2029 split lines and may differ from editor line counts. | Open |
 | Watch 8 | Tree-sitter parsing is in-process for Phase 2, so a native crash can terminate the API process. | Phase 7: assess subprocess parse isolation and container restart policy. Phase 2 evidence: callback-path parse crashed natively (0xC0000005) on Windows with tree-sitter 0.25.2; cause unknown; path not used. | Open |
 
 ---
@@ -248,7 +262,7 @@ Later decisions (aggregation rule, risk thresholds, ML targets, graph layout, Op
 
 1. `Phases.md` (4.16, 4.18, exit criteria) report one combined **Not scored** count; splitting it into "no code to score" and "ML unavailable" is optional.
 2. `Phases.md` section 2.1 describes a pull-request workflow marked [Proposed]; `AGENTS.md` section 9.1 now says the human commits directly to `main`. Update `Phases.md` section 2.1 when convenient.
-3. `Phases.md` 2.18 says "branch count"; this is stale because the approved G0 schema omits `branchCount`.
+3. `Phases.md` 2.18 says "branch count"; this is stale because the approved G0 schema omits `branchCount`. P9/G0 governs; reconcile in an approved documentation update.
 4. `Phases.md` 2.1 does not list `file_kind`, the `warnings` field, or the masked excerpt retained for secret findings.
 5. `Phases.md` section 3 lists test-file handling and failed-run retention as both open and decided.
 6. `Phases.md` 2.31 should specify that the files endpoint reads the latest completed run.
@@ -259,6 +273,8 @@ Later decisions (aggregation rule, risk thresholds, ML targets, graph layout, Op
 11. `Architecture.md` 35 uses `/tmp/repopulse`; the decided default is `<system temp>/repopulse-clones`.
 12. `Phases.md` 2.9 does not specify the separate precheck, during-clone, and post-clone size bases; P16 records them.
 13. `Architecture.md` 10.3 generically excludes "generated files"; S4 P39 says to analyze .d.ts and *_pb2.py and add no generated-file exclusions. Clarify the generic rule during an approved documentation update.
+14. `Phases.md` 2.19 case/switch wording needs reconciliation with G0/P51: Python unguarded wildcard `case _:` is a default; JS/TS `switch_default` is not counted. Update only in an approved documentation update.
+15. `ml/README.md` 0.9.4 and the legacy extractor disagree on Python's unguarded wildcard default: the extractor's `pattern` lookup returns None and counts it. S5b must fix the extractor and report whether any 0.9.9 aggregates or G0 fixture output changes.
 
 ---
 
@@ -268,6 +284,8 @@ Newest first. One entry per session. Keep entries short.
 
 | Date | Session summary | Tasks touched | Open questions raised |
 |---|---|---|---|
+| 2026-11-29 | S5a fix round: replaced the in-process config assertion with a clean subprocess test, recorded pre-S5b G0 line-class literals, made G0 fixture checks merge by unit and reject unexplained fields, and corrected the JavaScript sample. Focused tests: 24 passed; Ruff check/format passed. | 2.18, 2.18b, 2.19, 2.20; S5a fix round | Human full-suite and Linux runs; S5b wrapper and 0.9.9/G0 output-change report. |
+| 2026-11-29 | Implemented S5a metrics API and focused tests, including parse-error gating, G0 `v(g)`, nested definition records, and G0-compatible UTF-8 replacement line counting. Focused tests: 23 passed; Ruff check/format passed; full working-tree differential: 229 files, 1,852 units, 0 unexpected mismatches, no wildcard-case or unusable files. No ML wrapper, schema, CI, requirements, or design docs changed. | 2.18, 2.18b, 2.19, 2.20; S5a | S5b wrapper and 0.9.9/G0 output-change report. |
 | 2026-11-29 | Fixed discovery candidate warning scope, removed dead code, added extension/language and exact limit-boundary tests, recorded P43, and added the Watch 7 Unicode-format-character note. Focused tests: 18 passed, 7 skipped with `--noconftest`; Ruff check/format and `git diff --check` passed. | 2.12-2.14; S4 fix round | S5 planning (PLAN ONLY); handoff to a new chat after S4. |
 | 2026-11-28 | Implemented S4 discovery and source/test classification. Focused discovery tests with `--noconftest`: 16 passed, 6 skipped (Windows-incompatible backslash/control/surrogate names, symlink, FIFO, and case-distinct cases); Ruff check and format check passed. Recorded P34-P42. No PRD, Architecture, or Phases files changed. | 2.12-2.14; S4 | S5 planning (PLAN ONLY); handoff to a new chat after S4. |
 | 2026-11-11 | Human verified S3c inside the backend image as UID 10001 using the backend Compose tmpfs: script exit 0, 23 checks, 0 failures. Both representative public repositories cloned and were cleaned up successfully; 0.3 s tree-kill, symlink-safe cleanup, unsafe reads, orphan sweep, owner/mode, and st_nlink checks passed; no Git process remained or traceback occurred. P13 closed with measured ratios 1.21-2.12; P31 capacity confirmed. S3 complete; next is S4 planning (PLAN ONLY). | S3c | None. |
