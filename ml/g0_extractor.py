@@ -4,17 +4,24 @@ from __future__ import annotations
 
 import argparse
 import json
-import keyword
 import os
+import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from math import log2
 from pathlib import Path
 
-import tree_sitter_javascript
-import tree_sitter_python
-import tree_sitter_typescript
-from tree_sitter import Language, Node, Parser
+from tree_sitter import Node
+
+_BACKEND_PATH = str(Path(__file__).resolve().parents[1] / "backend")
+if _BACKEND_PATH not in sys.path:
+    sys.path.append(_BACKEND_PATH)
+
+from app.analyzer.metrics import (  # noqa: E402
+    PredictionUnitMetrics,
+    _extract_metrics_ungated,
+)
+from app.analyzer.parser import parse_source  # noqa: E402
 
 SOURCE_EXTENSIONS = {
     ".py": "python",
@@ -37,75 +44,11 @@ MINIFIED_SUFFIXES = (
     ".min.tsx",
 )
 
-_KEYWORD_OPERATORS = set(keyword.kwlist + keyword.softkwlist) - {
-    "False",
-    "None",
-    "True",
-}
-_OPERATOR_TOKENS = {
-    "!=",
-    "%",
-    "%=",
-    "&",
-    "&=",
-    "*",
-    "**",
-    "**=",
-    "*=",
-    "+",
-    "+=",
-    "-",
-    "->",
-    "-=",
-    ".",
-    "/",
-    "//",
-    "//=",
-    "/=",
-    ":=",
-    "<",
-    "<<",
-    "<<=",
-    "<=",
-    "=",
-    "==",
-    ">",
-    ">=",
-    ">>",
-    ">>=",
-    "@",
-    "@=",
-    "^",
-    "^=",
-    "|",
-    "|=",
-    "~",
-}
-_LITERAL_NODE_TYPES = {
-    "ellipsis",
-    "false",
-    "float",
-    "integer",
-    "none",
-    "string",
-    "true",
-}
-_DOCSTRING_CONTAINERS = {"block", "module"}
 _CONTROL_FLOW_NODES = {
     "for_statement",
     "if_statement",
     "match_statement",
     "try_statement",
-    "while_statement",
-}
-_DECISION_NODES = {
-    "conditional_expression",
-    "elif_clause",
-    "except_clause",
-    "for_in_clause",
-    "for_statement",
-    "if_clause",
-    "if_statement",
     "while_statement",
 }
 _JS_FUNCTION_NODES = {
@@ -130,18 +73,6 @@ _JS_CONTROL_FLOW_NODES = {
     "try_statement",
     "while_statement",
 }
-_JS_DECISION_NODES = {
-    "catch_clause",
-    "do_statement",
-    "for_in_statement",
-    "for_statement",
-    "if_statement",
-    "switch_case",
-    "ternary_expression",
-    "while_statement",
-}
-_JS_LOGICAL_DECISIONS = {"&&", "||", "??", "&&=", "||=", "??="}
-_JS_DELIMITERS = {"(", ")", "[", "]", "{", "}", ",", ";", ":"}
 _JS_IDENTIFIER_NODES = {
     "identifier",
     "private_property_identifier",
@@ -150,36 +81,6 @@ _JS_IDENTIFIER_NODES = {
     "shorthand_property_identifier_pattern",
     "type_identifier",
 }
-_JS_LITERAL_NODES = {
-    "false",
-    "null",
-    "number",
-    "regex",
-    "string",
-    "true",
-}
-_TS_TYPE_ONLY_NODES = {
-    "abstract_method_signature",
-    "ambient_declaration",
-    "call_signature",
-    "construct_signature",
-    "function_signature",
-    "interface_body",
-    "interface_declaration",
-    "implements_clause",
-    "method_signature",
-    "type_alias_declaration",
-    "type_annotation",
-    "type_arguments",
-    "type_parameters",
-}
-_JSX_TAG_NODES = {
-    "jsx_attribute",
-    "jsx_closing_element",
-    "jsx_opening_element",
-    "jsx_self_closing_element",
-}
-
 NodeRange = tuple[int, int, int, int]
 
 
@@ -198,19 +99,17 @@ class Unit:
 
 
 def _parse_python(source: str) -> Node:
-    language = Language(tree_sitter_python.language())
-    parser = Parser(language)
-    return parser.parse(source.encode("utf-8")).root_node
+    return parse_source(source.encode("utf-8"), "source.py").tree.root_node
 
 
 def _parse_javascript(source: str, language: str) -> Node:
     if language == "javascript":
-        grammar = Language(tree_sitter_javascript.language())
+        file_name = "source.js"
     elif language == "typescript":
-        grammar = Language(tree_sitter_typescript.language_typescript())
+        file_name = "source.ts"
     else:
-        grammar = Language(tree_sitter_typescript.language_tsx())
-    return Parser(grammar).parse(source.encode("utf-8")).root_node
+        file_name = "source.tsx"
+    return parse_source(source.encode("utf-8"), file_name).tree.root_node
 
 
 def _node_range(node: Node) -> NodeRange:
@@ -273,13 +172,8 @@ def _js_module_level_qualifies(root: Node) -> bool:
 
 def module_level_qualifies(source: str, file_path: str | Path = "source.py") -> bool:
     """Return whether code outside prediction units qualifies as a unit."""
-    language = SOURCE_EXTENSIONS.get(Path(file_path).suffix.lower())
-    if language == "python":
-        return _module_level_qualifies(_parse_python(source))
-    if language in {"javascript", "typescript", "tsx"}:
-        return _js_module_level_qualifies(_parse_javascript(source, language))
-    suffix = Path(file_path).suffix or "(none)"
-    raise ValueError(f"Unsupported source extension: {suffix}")
+    result = _extract_metrics_ungated(source.encode("utf-8"), file_path)
+    return any(unit.name == "<module>" for unit in result.units)
 
 
 def find_units(source: str, file_path: str | Path = "source.py") -> list[Unit]:
@@ -404,207 +298,50 @@ def derive_halstead_features(
     }
 
 
-def _docstring_ranges(root: Node) -> frozenset[tuple[int, int]]:
-    ranges: set[tuple[int, int]] = set()
-    for node in _walk(root):
-        if node.type not in _DOCSTRING_CONTAINERS:
-            continue
-        statements = [child for child in node.named_children if child.type != "comment"]
-        if not statements or statements[0].type != "expression_statement":
-            continue
-        literal = next(
-            (child for child in statements[0].named_children if child.type == "string"),
-            None,
-        )
-        if literal is not None:
-            ranges.add((literal.start_byte, literal.end_byte))
-    return frozenset(ranges)
-
-
-def _operator_and_operand_counts(
-    unit: Unit, source_bytes: bytes, docstrings: frozenset[tuple[int, int]]
-) -> tuple[set[str], set[str], int, int]:
-    excluded_ranges = frozenset((item[0], item[1]) for item in unit.excluded_ranges)
-    operators: set[str] = set()
-    operands: set[str] = set()
-    total_op = 0
-    total_opnd = 0
-
-    def visit(node: Node, parent_type: str = "") -> None:
-        nonlocal total_op, total_opnd
-        node_key = (node.start_byte, node.end_byte)
-        if (
-            node_key in excluded_ranges
-            or node_key in docstrings
-            or node.type in {"comment", "decorator"}
-        ):
-            return
-        text = source_bytes[node.start_byte : node.end_byte].decode(
-            "utf-8", errors="replace"
-        )
-        if unit.language != "python":
-            if node.type in _TS_TYPE_ONLY_NODES or node.type == "jsx_text":
-                return
-            if node.type in {"as_expression", "satisfies_expression"}:
-                expression = node.named_children[0] if node.named_children else None
-                if expression is not None:
-                    visit(expression, node.type)
-                return
-            if node.type == "non_null_expression":
-                for child in node.named_children:
-                    visit(child, node.type)
-                return
-            if node.type == "template_string":
-                operands.add(text)
-                total_opnd += 1
-                for child in node.named_children:
-                    if child.type == "template_substitution":
-                        visit(child, node.type)
-                return
-            if node.type in _JS_IDENTIFIER_NODES or node.type in _JS_LITERAL_NODES:
-                operands.add(text)
-                total_opnd += 1
-                return
-            if node.type == "optional_chain":
-                operators.add("?.")
-                total_op += 1
-                return
-            if (
-                not node.is_named
-                and node.child_count == 0
-                and text not in _JS_DELIMITERS
-                and not (parent_type in _JSX_TAG_NODES and text in {"<", ">", "/", "="})
-                and not (parent_type == "optional_parameter" and text == "?")
-            ):
-                operators.add(text)
-                total_op += 1
-            for child in node.children:
-                visit(child, node.type)
-            return
-        if node.type in _LITERAL_NODE_TYPES or node.type == "identifier":
-            operands.add(text)
-            total_opnd += 1
-            return
-        if not node.is_named and (
-            node.type in _OPERATOR_TOKENS or node.type in _KEYWORD_OPERATORS
-        ):
-            operators.add(text)
-            total_op += 1
-        for child in node.children:
-            visit(child, node.type)
-
-    visit(unit.node)
-    if unit.external_name_node is not None:
-        name = unit.external_name_node.text.decode("utf-8")
-        operands.add(name)
-        total_opnd += 1
-    return operators, operands, total_op, total_opnd
-
-
-def _line_features(
-    unit: Unit, source: str, docstrings: frozenset[tuple[int, int]]
-) -> tuple[int, int, int, int, int]:
-    lines = source.splitlines()
-    excluded_nodes = frozenset((item[0], item[1]) for item in unit.excluded_ranges)
-    excluded_lines = {
-        line_number
-        for _, _, start_line, end_line in unit.excluded_ranges
-        for line_number in range(start_line, end_line + 1)
+def _file_name_for_language(language: str) -> str:
+    suffixes = {
+        "python": ".py",
+        "javascript": ".js",
+        "typescript": ".ts",
+        "tsx": ".tsx",
     }
-    if unit.kind != "module":
-        active_lines = set(range(unit.start_line, unit.end_line + 1))
-    else:
-        active_lines = set(range(1, len(lines) + 1)) - excluded_lines
+    try:
+        return f"source{suffixes[language]}"
+    except KeyError as error:
+        raise ValueError(f"Unsupported unit language: {language}") from error
 
-    code_lines: set[int] = set()
-    comment_lines: set[int] = set()
 
-    def collect_lines(node: Node) -> None:
-        node_key = (node.start_byte, node.end_byte)
-        if node_key in excluded_nodes:
-            return
-        if node.type == "comment":
-            comment_lines.update(
-                range(node.start_point.row + 1, node.end_point.row + 2)
-            )
-            return
-        if node_key in docstrings:
-            comment_lines.update(
-                range(node.start_point.row + 1, node.end_point.row + 2)
-            )
-            return
-        if node.child_count == 0:
-            code_lines.update(range(node.start_point.row + 1, node.end_point.row + 2))
-            return
-        for child in node.children:
-            collect_lines(child)
-
-    collect_lines(unit.node)
-    loc = len(active_lines)
-    code_only = comment_only = blank = code_and_comment = 0
-    for line_number in active_lines:
-        if line_number < 1 or line_number > len(lines):
-            continue
-        has_code = line_number in code_lines
-        has_comment = line_number in comment_lines
-        if has_code and has_comment:
-            code_and_comment += 1
-        elif has_code:
-            code_only += 1
-        elif has_comment:
-            comment_only += 1
-        elif not lines[line_number - 1].strip():
-            blank += 1
-    return loc, code_only, comment_only, blank, code_and_comment
+def _feature_values(unit: PredictionUnitMetrics) -> dict[str, int | float]:
+    features = unit.features
+    values = features.as_g0_dict()
+    effort = features.d * features.v
+    values["e"] = effort
+    values["t"] = effort / 18
+    values.update(unit.line_types.as_g0_dict())
+    return values
 
 
 def features_for_unit(source: str, unit: Unit) -> dict[str, int | float]:
-    """Compute the approved feature vector for one prediction unit."""
-    source_bytes = source.encode("utf-8")
-    docstrings = _docstring_ranges(unit.node)
-    operators, operands, total_op, total_opnd = _operator_and_operand_counts(
-        unit, source_bytes, docstrings
+    metrics = _extract_metrics_ungated(
+        source.encode("utf-8"), _file_name_for_language(unit.language)
     )
-
-    decisions = 0
-    excluded_ranges = frozenset((item[0], item[1]) for item in unit.excluded_ranges)
-    for node in _walk(unit.node, excluded_ranges):
-        if unit.language == "python":
-            if node.type in _DECISION_NODES:
-                decisions += 1
-            elif node.type == "case_clause":
-                pattern = node.child_by_field_name("pattern")
-                if pattern is None or pattern.type != "wildcard_pattern":
-                    decisions += 1
-            elif node.type in {"and", "or"}:
-                decisions += 1
-        else:
-            if node.type in _JS_DECISION_NODES:
-                decisions += 1
-            elif node.type in {"binary_expression", "augmented_assignment_expression"}:
-                decisions += sum(
-                    child.type in _JS_LOGICAL_DECISIONS for child in node.children
-                )
-
-    loc, code_only, comment_only, blank, code_and_comment = _line_features(
-        unit, source, docstrings
-    )
-    halstead = derive_halstead_features(
-        len(operators), len(operands), total_op, total_opnd
-    )
-    return {
-        "loc": loc,
-        "v(g)": 1 + decisions,
-        **halstead,
-        "lOCode": code_only,
-        "lOComment": comment_only,
-        "lOBlank": blank,
-        "locCodeAndComment": code_and_comment,
-        "uniq_Op": len(operators),
-        "uniq_Opnd": len(operands),
-        "total_Op": total_op,
-        "total_Opnd": total_opnd,
-    }
+    matches = [
+        candidate
+        for candidate in metrics.units
+        if (
+            candidate.name,
+            candidate.start_line,
+            candidate.end_line,
+        )
+        == (unit.name, unit.start_line, unit.end_line)
+    ]
+    if len(matches) != 1:
+        raise ValueError(
+            "Expected exactly one metrics unit matching "
+            f"{unit.name!r} at lines {unit.start_line}-{unit.end_line}; "
+            f"found {len(matches)}."
+        )
+    return _feature_values(matches[0])
 
 
 def _language_for_path(path: Path) -> str | None:
@@ -656,8 +393,7 @@ def extract_file(path: str | Path) -> dict[str, object]:
         raise ValueError(
             f"Unsupported source extension: {file_path.suffix or '(none)'}"
         )
-    source = file_path.read_bytes().decode("utf-8", errors="replace")
-    units = find_units(source, file_path)
+    metrics = _extract_metrics_ungated(file_path.read_bytes(), file_path)
     return {
         "path": str(file_path),
         "units": [
@@ -666,9 +402,9 @@ def extract_file(path: str | Path) -> dict[str, object]:
                 "kind": unit.kind,
                 "start_line": unit.start_line,
                 "end_line": unit.end_line,
-                "features": features_for_unit(source, unit),
+                "features": _feature_values(unit),
             }
-            for unit in units
+            for unit in metrics.units
         ],
     }
 
