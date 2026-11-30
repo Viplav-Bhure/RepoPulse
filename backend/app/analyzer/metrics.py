@@ -431,7 +431,9 @@ def _collect_function_nodes(
         body_is_block = body is not None and body.type in _BLOCK_TYPES
         current_index = parent_index
         if is_function:
-            current_index = len(records)
+            is_g0_unit = body_is_block and node.type in _G0_FUNCTION_TYPES[language]
+            if is_g0_unit:
+                current_index = len(records)
             records.append(
                 _FunctionNode(
                     node=node,

@@ -49,13 +49,10 @@ def test_g0_fixture_expectations_are_reproduced() -> None:
         )
         result = _extract_metrics_ungated(source_path.read_bytes(), source_path.name)
         assert result.usable
-        checked_values = 0
         assert [unit.name for unit in result.units] == expected["unit_names"]
-        checked_values += 1
         assert ("<module>" in [unit.name for unit in result.units]) is expected[
             "module_qualifies"
         ]
-        checked_values += 1
 
         expected_by_unit: dict[str, dict[str, int | float]] = {}
         for section in ("features", "hand_computed_counts"):
@@ -66,6 +63,7 @@ def test_g0_fixture_expectations_are_reproduced() -> None:
                     merged_features[feature_name] = expected_value
 
         actual_units = {unit.name: _g0_values(unit) for unit in result.units}
+        checked_feature_values = 0
         for unit_name, feature_values in expected_by_unit.items():
             assert unit_name in actual_units, f"{case_directory.name}: {unit_name}"
             for feature_name, expected_value in feature_values.items():
@@ -78,8 +76,11 @@ def test_g0_fixture_expectations_are_reproduced() -> None:
                 assert actual_units[unit_name][feature_name] == pytest.approx(
                     expected_value
                 ), f"{case_directory.name}: {unit_name}.{feature_name}"
-                checked_values += 1
-        assert checked_values > 0, f"{case_directory.name}: no expected values checked"
+                checked_feature_values += 1
+        if any(expected_by_unit.values()):
+            assert checked_feature_values > 0, (
+                f"{case_directory.name}: no expected feature values checked"
+            )
 
     assert dropped_features_seen == set(G0_FEATURE_ALLOWLIST)
 
@@ -222,6 +223,53 @@ def test_ts_overload_signature_is_not_a_definition() -> None:
     assert result.file_metrics.functions == 1
     assert result.file_metrics.complexity == 2
     assert [definition.name for definition in result.definitions] == ["handle"]
+
+
+@pytest.mark.parametrize(
+    ("file_name", "source"),
+    [
+        (
+            "callback.ts",
+            "const make = () => run(async () => { return 1; });\n",
+        ),
+        (
+            "promise.ts",
+            "const make = () => new Promise(resolve => { resolve(1); });\n",
+        ),
+        (
+            "nested_callback.ts",
+            "const make = () => run(() => new Promise(resolve => { resolve(1); }));\n",
+        ),
+        (
+            "assertion.ts",
+            "const make = (() => value => { return value; }) as Handler;\n",
+        ),
+        (
+            "double_assertion.ts",
+            "export const make = (() => value => { return value; }) "
+            "as unknown as Handler;\n",
+        ),
+        (
+            "returned_arrow.ts",
+            "const make = () => value => { return value; };\n",
+        ),
+        (
+            "returned_arrow_export.ts",
+            "export const make = () => value => { return value; };\n",
+        ),
+    ],
+)
+def test_block_arrow_inside_expression_arrow_is_a_prediction_unit(
+    file_name: str, source: str
+) -> None:
+    result = _extract_metrics_ungated(source.encode("utf-8"), file_name)
+
+    assert result.usable
+    assert [
+        (unit.name, unit.kind, unit.start_line, unit.end_line)
+        for unit in result.units
+        if unit.kind != "module"
+    ] == [("<anonymous>", "function", 1, 1)]
 
 
 def test_nested_definitions_have_records_and_outer_complexity_includes_inner() -> None:
