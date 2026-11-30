@@ -1,3 +1,4 @@
+# Import ml.g0_extractor before app.*; it adds <repo>/backend to sys.path.
 from collections.abc import Sequence
 from pathlib import Path
 

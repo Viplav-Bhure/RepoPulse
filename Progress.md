@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | **Last updated** | 2026-11-30 |
-| **Updated by** | AI builder (S5 validation complete; S6 planning is next) |
+| **Updated by** | AI builder (C1 implemented; S6 planning is next) |
 | **Placement** | Repository root, next to `AGENTS.md` |
 
 ---
@@ -18,7 +18,7 @@
 | **Current phase** | Phase 2 - Analysis Core |
 | **Next task** | S6 planning (PLAN ONLY; do not implement before approval) |
 | **Blocked?** | No - S5 local validation passed; human commit and CI pending |
-| **Last human approval** | 2026-11-30, P54 metrics unit-selection correction |
+| **Last human approval** | 2026-11-30, P55 CI ML-test scope |
 
 ---
 
@@ -48,7 +48,7 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 | --- | --- |
 | **Task ID** | S6 planning |
 | **Title** | Static rules and duplicate detection plan (PLAN ONLY) |
-| **Status** | Not started; S5 validation complete locally, commit and CI pending |
+| **Status** | Not started; S5 validation complete locally; C1 added, human commit and CI pending |
 | **Plan** | Prepare the S6 plan in a separate planning-only stage. Do not implement S6-S9 in this session. |
 | **Notes / problems** | S5b local validation passed: 31 focused backend metrics tests and 53 ML tests (29 existing plus 24 new); 229-file baseline comparison covered 13 G0 fixtures and 1,853 units with 0 mismatches; three external samples had 0 mismatches across 411 files and 1,058 units. The baseline-equivalent four-input range report matched exactly after ignoring elapsed time. The historical 0.9.9 five-set is unavailable; no unguarded wildcard case or fixture expectation changed in the available comparisons. Await human commit and CI before proceeding. |
 
@@ -79,6 +79,7 @@ Record each finished task by **ID only** (the task text lives in `Phases.md`; do
 
 | Task ID | Date | PR / commit | Tests run and result | Notes |
 |---|---|---|---|---|
+| C1 | 2026-11-30 | awaiting human commit | Verified Python 3.12, backend install/default working directory, no path filters or job conditions, all ML inputs/schema tracked, and third-party test imports covered by backend requirements. Ruff check/format and `git diff --check` passed; Progress.md ASCII/LF verified. No YAML parser available; pytest not run per instruction. | Out-of-phase CI change approved under P55; adds one ML test step to the existing backend job and import-order note. CI remains four jobs. |
 | S5b | 2026-11-30 | awaiting human commit | Focused metrics tests: 31 passed; ML tests: 53 passed (29 existing plus 24 new); 229-file baseline: 1,853 units, 0 mismatches; three external samples: 411 files, 1,058 units, 0 mismatches; baseline-equivalent range: 1,976 units, exact match ignoring elapsed time; JM1 final-set stdout byte-identical; JM1 SHA-256 unchanged; Ruff check, format check, and `git diff --check` passed. | P54 fixed the 10 pre-fix missing metrics units. Pre-fix categories: missing 10, extra 0, name differences 0, line-bound differences 0. No wildcard-case deltas. Human commit and CI remain pending. |
 | 2.12 | 2026-11-28 | `69d4963`; committed | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Discovery warnings apply only to directories and supported-extension candidates; entry/depth boundaries match `scan_tree` on non-excluded trees. |
 | 2.13 | 2026-11-28 | `69d4963`; committed | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Language mapping matches clone-supported extensions; P43 unsupported-file handling verified. |
@@ -219,6 +220,7 @@ The full schedule is in `Phases.md` section 3. The AI must **ask** for each deci
 | P52 S5b legacy AST adapter | S5b | Decided (human, 2026-11-29) | Keep legacy `find_units`/`Unit` as the node-bearing adapter for G0 consumers. All feature values come from `_extract_metrics_ungated`; `features_for_unit` matches by `(name, start_line, end_line)` and errors unless unique. Derive `e` and `t` from canonical `d` and `v`. Remove legacy AST feature calculations. Record temporary unit-boundary duplication and follow up on a shared descriptor/API after S5b. |
 | P53 S5b equivalence proof | S5b | Decided (human, 2026-11-29) | Capture pre-edit outputs and compare exactly: unchanged files in place; edited tracked files from read-only HEAD copies; newly added test files excluded and listed. Compare 18 values; only allowed delta is `v(g)` for Python units with an unguarded wildcard case. Compare range aggregates ignoring elapsed fields, final-set stdout byte-for-byte, and JM1 checksum. The historical 0.9.9 five-set is unavailable; the available local subset is the wrapper proof. Any other difference stops S5b. |
 | P54 S5b unit-selection correction | S5b | Decided (human, 2026-11-30) | G0 legacy `find_units` selection is the reference. Metrics must disqualify a function only when it is nested inside an enclosing block-bodied G0 unit. A block-bodied function inside an expression-bodied arrow remains an independent unit. |
+| P55 CI ML tests | C1 | Decided (human, approved 2026-11-30) | Add exactly one `ML tests` step after the backend `Test` step, running `python -m pytest ml/tests -q` from the repository root with the backend job's Python 3.12 environment and existing installs. Keep the existing four jobs; add no job or dependencies. |
 | S8 metrics input | S8 | Decided (human, 2026-11-29) | Pass raw bytes to `extract_metrics`. P19 `decode_source_bytes` uses `utf-8-sig` and strips a BOM; metrics uses UTF-8 with replacement for line counting and preserves the BOM. Do not pass decoded text to metrics. |
 | Q1 run creation time | S2 | Decided (human, 2026-11-08) | analysis_runs.created_at is timestamptz NOT NULL DEFAULT now(). |
 | Q2 commit SHA type | S2 | Decided (human, 2026-11-08) | commit_sha is nullable String(64). |
@@ -249,6 +251,8 @@ Later decisions (aggregation rule, risk thresholds, ML targets, graph layout, Op
 | Watch 6 | Tree-sitter core/grammar compatibility: the Phase 2 smoke test must parse a LARGE file and walk every node, not a tiny sample. | S1 smoke passed: 10 parse-and-walk runs per grammar at 1,048,554-1,048,575 bytes; 439,726-638,261 nodes/run; zero errors; 16.640-19.553 seconds per grammar (see task 2.15). | Open |
 | Watch 7 | Phase 7 hardening list (from the Phase 1 review) | Page cap and `affiliation=owner` in the GitHub client; expired-session DELETE on every request; no per-user session cap and no revocation of older sessions at login; no rate limiting on login/callback; `__Host-` cookie prefix; log redaction over-matches names such as `status_code` (`_sensitive_key` suffix `code`) and drops tracebacks (`SensitiveDataFilter` clears `exc_info`); Uvicorn 0.54.0 `AccessFormatter` unpacks five access args, while the old filter cleared them, raising ValueError. L1 preserves/redacts valid five-tuples; traceback dropping and name over-matching remain unchanged. Also: normalize the `FRONTEND_URL` origin (lowercase, default ports); verify empty-repository detection (`default_branch`) with a real empty repository; move the shared HTTP transport out of `app/auth/oauth.py`; remove the unused `_validate_callback_uri`; importing `app.config` constructs `Settings()` and reads `.env`, so config tests are not fully `.env`-free. Discovery path validation does not reject Unicode format/bidi characters (category Cf); consider in Phase 7. Metrics `loc` follows G0 `str.splitlines()` semantics: form feed, U+2028, and U+2029 split lines and may differ from editor line counts. | Open |
 | Watch 8 | Tree-sitter parsing is in-process for Phase 2, so a native crash can terminate the API process. | Phase 7: assess subprocess parse isolation and container restart policy. Phase 2 evidence: callback-path parse crashed natively (0xC0000005) on Windows with tree-sitter 0.25.2; cause unknown; path not used. | Open |
+| Watch 9 | `features_for_unit` reparses the entire source once per unit, which may be slow on large files. | ML tooling only; consider reducing repeated parse work in a later optimization. | Follow-up |
+| Watch 10 | Legacy `find_units` still duplicates unit-boundary rules. | ML tooling only; `ml/tests/test_wrapper_equivalence.py` guards legacy and canonical boundaries. | Follow-up |
 
 ---
 
@@ -279,6 +283,7 @@ Later decisions (aggregation rule, risk thresholds, ML targets, graph layout, Op
 13. `Architecture.md` 10.3 generically excludes "generated files"; S4 P39 says to analyze .d.ts and *_pb2.py and add no generated-file exclusions. Clarify the generic rule during an approved documentation update.
 14. `Phases.md` 2.19 case/switch wording needs reconciliation with G0/P51: Python unguarded wildcard `case _:` is a default; JS/TS `switch_default` is not counted. Update only in an approved documentation update.
 15. `ml/README.md` 0.9.4 and the legacy extractor disagree on Python's unguarded wildcard default: the extractor's `pattern` lookup returns None and counts it. S5b must fix the extractor and report whether any 0.9.9 aggregates or G0 fixture output changes.
+16. C1 adds ML tests to CI. Review the broad CI descriptions in `AGENTS.md` and the phase/architecture documents at close-out; ask for approval before editing. The inspected text does not clearly enumerate the four jobs or mention the new ML test step.
 
 ---
 
@@ -288,6 +293,7 @@ Newest first. One entry per session. Keep entries short.
 
 | Date | Session summary | Tasks touched | Open questions raised |
 |---|---|---|---|
+| 2026-11-30 | Implemented C1 under approved P55: added one root-working-directory ML test step to the existing backend job and documented the wrapper import order. Verified Python 3.12/backend install setup, absence of path filters/job conditions, tracked ML inputs, and dependencies in backend requirements. Ruff check/format and `git diff --check` passed; Progress.md ASCII/LF verified. No YAML parser available; pytest not run per instruction. | C1 | Whether to approve AGENTS.md/docs CI-reference updates at close-out. |
 | 2026-11-30 | Fixed P54 unit selection after the four-input differential found 10 missing metrics units (no extras, name, or line-bound mismatches); all were block-bodied arrows beneath expression-bodied arrow ancestors. Added seven synthetic regression forms. Focused metrics tests passed (31); all ML tests passed (53: 29 existing, 24 new). The 229-file comparison and three-external-repository comparison had 0 mismatches. The baseline-equivalent range report matched exactly after excluding the newly added test and restoring edited tracked source inputs from HEAD. JM1 final-set stdout and SHA-256 matched; Ruff and `git diff --check` passed. No unguarded wildcard case or G0 fixture expectation changed. S5 is complete locally; human commit and CI are pending. | S5b | Human commit and CI before S6 planning. |
 | 2026-11-29 | Implemented the S5b wrapper, boundary-equivalence test, and backend G0 guard fix. P53 baseline: 229 source files including 13 fixtures, 1,853 units; local 4-input range run: 1,976 units, 3 parse-error files/35 nodes. Post-wrapper exact comparison used 227 files in place, two edited tracked files from HEAD copies, and excluded the new test file: 1,853 units, zero differences or wildcard deltas. Post-wrapper local range check failed with a generic error; stopped. ML tests, after-range comparison, after-JM1 output comparison, and after-hash were not run; S5b is not complete. | S5b | Human direction on range-check failure before further work. |
 | 2026-11-29 | S5a fix round: replaced the in-process config assertion with a clean subprocess test, recorded pre-S5b G0 line-class literals, made G0 fixture checks merge by unit and reject unexplained fields, and corrected the JavaScript sample. Focused tests: 24 passed; Ruff check/format passed. | 2.18, 2.18b, 2.19, 2.20; S5a fix round | Human full-suite and Linux runs; S5b wrapper and 0.9.9/G0 output-change report. |

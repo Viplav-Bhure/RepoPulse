@@ -60,6 +60,10 @@ jobs:
       - name: Test
         run: pytest -v
 
+      - name: ML tests
+        run: python -m pytest ml/tests -q
+        working-directory: .
+
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
