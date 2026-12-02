@@ -163,6 +163,7 @@ def discover_files(
     *,
     max_file_size_bytes: int,
     reader: SourceReader,
+    deadline_check: Callable[[], None] | None = None,
 ) -> DiscoveryResult:
     """Discover readable supported files without retaining source contents."""
     if (
@@ -184,6 +185,8 @@ def discover_files(
             directory, relative_directory, parent_depth = pending.pop()
             with os.scandir(directory) as entries:
                 for entry in entries:
+                    if deadline_check is not None:
+                        deadline_check()
                     relative_path = relative_directory / entry.name
                     relative_text = relative_path.as_posix()
                     entry_stat = entry.stat(follow_symlinks=False)
@@ -259,6 +262,8 @@ def discover_files(
                             size=len(content),
                         )
                     )
+                    if deadline_check is not None:
+                        deadline_check()
     except RepositoryTooLargeError:
         raise
     except (OSError, ValueError):
