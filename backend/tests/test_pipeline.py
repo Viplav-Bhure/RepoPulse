@@ -16,6 +16,7 @@ from app.analyzer.static_rules import (
     DEFAULT_THRESHOLDS,
     DuplicateScanner,
 )
+from app.database.run_persistence import StaleAnalysisRunError
 from app.github.client import GitHubClientError
 from app.github.clone import (
     CloneAnalysisError,
@@ -574,6 +575,22 @@ def test_persistence_failure_returns_analysis_failed(tmp_path: Path) -> None:
             raise RuntimeError("private diagnostic")
 
     result, recorder, _ = _run(tmp_path, result_sink=FailingSink())  # type: ignore[arg-type]
+    assert (result.error_code, result.error_message, result.stage) == (
+        "analysis_failed",
+        "Repository analysis failed.",
+        "persisting",
+    )
+    assert "private diagnostic" not in repr(result)
+    assert recorder.stages[-1] == "persisting"
+
+
+def test_stale_database_sink_returns_analysis_failed(tmp_path: Path) -> None:
+    class StaleSink:
+        def persist(self, result: pipeline.PipelineResult) -> None:
+            del result
+            raise StaleAnalysisRunError()
+
+    result, recorder, _ = _run(tmp_path, result_sink=StaleSink())  # type: ignore[arg-type]
     assert (result.error_code, result.error_message, result.stage) == (
         "analysis_failed",
         "Repository analysis failed.",

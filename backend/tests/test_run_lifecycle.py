@@ -1,5 +1,8 @@
 """Analysis-run lifecycle behavior against the PostgreSQL test database."""
 
+import logging
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select, text
@@ -7,6 +10,8 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.analyzer.discovery import DiscoveryWarning
+from app.analyzer.pipeline import PipelineResult, PipelineWarning
 from app.database.models import (
     AnalysisRun,
     File,
@@ -17,12 +22,15 @@ from app.database.models import (
 from app.database.run_lifecycle import (
     INTERRUPTED_ERROR_CODE,
     INTERRUPTED_ERROR_MESSAGE,
+    DatabaseStageRecorder,
     InvalidRunTransition,
     RunStateConflict,
+    finalize_run,
     reconcile_interrupted_runs,
     set_run_stage,
     transition_run_status,
 )
+from app.github.workspace import CleanupWarning
 
 
 def _session_factory(connection: Connection) -> sessionmaker[Session]:
@@ -309,6 +317,289 @@ def test_stage_updates_allow_repeats_and_skips_but_reject_regressions(
             {"run_id": run_id},
         )
         == "security"
+    )
+
+
+def test_database_stage_recorder_commits_visible_stages_and_respects_cas(
+    postgres_session: Connection,
+) -> None:
+    _, run_id = _create_run(postgres_session, 716, status="running")
+    factory = _session_factory(postgres_session)
+    recorder = DatabaseStageRecorder(run_id, session_factory=factory)
+
+    recorder.set_stage("metrics")
+
+    with _session_factory(postgres_session)() as polling_session:
+        run = polling_session.get(AnalysisRun, run_id)
+        assert run is not None
+        assert run.stage == "metrics"
+
+    transition_run_status(run_id, "running", "failed", session_factory=factory)
+    with pytest.raises(RunStateConflict):
+        recorder.set_stage("security")
+
+    assert (
+        postgres_session.scalar(
+            select(AnalysisRun.stage).where(AnalysisRun.id == run_id)
+        )
+        == "metrics"
+    )
+
+
+def test_finalize_run_persists_success_and_all_warning_types(
+    postgres_session: Connection,
+) -> None:
+    _, run_id = _create_run(postgres_session, 717)
+    factory = _session_factory(postgres_session)
+    transition_run_status(run_id, "queued", "running", session_factory=factory)
+    result = PipelineResult(
+        success=True,
+        commit_sha="b" * 40,
+        files=(),
+        warnings=(
+            DiscoveryWarning(
+                stage="discovery",
+                code="unsupported_files",
+                message="Unsupported files were found.",
+            ),
+            PipelineWarning(
+                stage="security",
+                code="security_finding_cap",
+                message="Only the first security findings are shown.",
+            ),
+            CleanupWarning(
+                stage="cleanup",
+                code="cleanup_failed",
+                message="Temporary files could not be fully removed.",
+            ),
+        ),
+        stage="cleanup",
+    )
+
+    assert finalize_run(factory, run_id, result) is True
+
+    with _session_factory(postgres_session)() as database_session:
+        run = database_session.get(AnalysisRun, run_id)
+        assert run is not None
+        assert run.status == "completed"
+        assert run.stage == "cleanup"
+        assert run.commit_sha == "b" * 40
+        assert run.completed_at is not None
+        assert run.warnings == [
+            {
+                "stage": "discovery",
+                "code": "unsupported_files",
+                "message": "Unsupported files were found.",
+            },
+            {
+                "stage": "security",
+                "code": "security_finding_cap",
+                "message": "Only the first security findings are shown.",
+            },
+            {
+                "stage": "cleanup",
+                "code": "cleanup_failed",
+                "message": "Temporary files could not be fully removed.",
+            },
+        ]
+
+
+def test_finalize_run_persists_failure_and_stale_update_returns_false(
+    postgres_session: Connection,
+) -> None:
+    _, run_id = _create_run(postgres_session, 718)
+    factory = _session_factory(postgres_session)
+    transition_run_status(run_id, "queued", "running", session_factory=factory)
+    result = PipelineResult(
+        success=False,
+        commit_sha=None,
+        files=(),
+        warnings=(
+            PipelineWarning(
+                stage="security",
+                code="security_finding_cap",
+                message="Only the first security findings are shown.",
+            ),
+        ),
+        stage="security",
+        error_code="analysis_failed",
+        error_message="Repository analysis failed.",
+    )
+
+    assert finalize_run(factory, run_id, result) is True
+    with _session_factory(postgres_session)() as database_session:
+        run = database_session.get(AnalysisRun, run_id)
+        assert run is not None
+        assert run.status == "failed"
+        assert run.stage == "security"
+        assert run.error_code == "analysis_failed"
+        assert run.error_message == "Repository analysis failed."
+        assert run.completed_at is not None
+        assert run.warnings == [
+            {
+                "stage": "security",
+                "code": "security_finding_cap",
+                "message": "Only the first security findings are shown.",
+            }
+        ]
+
+    assert finalize_run(factory, run_id, result) is False
+    with _session_factory(postgres_session)() as database_session:
+        run = database_session.get(AnalysisRun, run_id)
+        assert run is not None
+        assert run.error_message == "Repository analysis failed."
+
+
+class _FakeFinalizeSession:
+    def __init__(self, failures: int) -> None:
+        self.failures = failures
+        self.statements = []
+
+    def begin(self):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def execute(self, statement):
+        if self.failures:
+            self.failures -= 1
+            raise RuntimeError("sensitive exception detail")
+        self.statements.append(statement)
+        return SimpleNamespace(rowcount=1)
+
+
+def _successful_pipeline_result() -> PipelineResult:
+    return PipelineResult(
+        success=True,
+        commit_sha="c" * 40,
+        files=(),
+        warnings=(),
+        stage="cleanup",
+    )
+
+
+def test_finalize_run_retries_with_injected_sleep() -> None:
+    fake_session = _FakeFinalizeSession(failures=1)
+    sleeps: list[float] = []
+
+    assert finalize_run(
+        fake_session, 719, _successful_pipeline_result(), sleep=sleeps.append
+    )
+    assert sleeps == [0.5]
+    assert len(fake_session.statements) == 1
+
+
+def test_finalize_run_uses_failed_fallback_and_logs_only_exception_class(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    fake_session = _FakeFinalizeSession(failures=3)
+    sleeps: list[float] = []
+
+    with caplog.at_level(logging.WARNING, logger="app.database.run_lifecycle"):
+        assert finalize_run(
+            fake_session,
+            720,
+            _successful_pipeline_result(),
+            sleep=sleeps.append,
+        )
+
+    assert sleeps == [0.5, 1.0]
+    assert len(fake_session.statements) == 1
+    parameters = fake_session.statements[0].compile().params
+    assert "failed" in parameters.values()
+    assert "analysis_failed" in parameters.values()
+    assert "Repository analysis failed." in parameters.values()
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "app.database.run_lifecycle"
+    ]
+    assert {record.exception_type for record in records} == {"RuntimeError"}
+    assert "sensitive" not in caplog.text.lower()
+    assert all(
+        "sensitive" not in repr(value).lower()
+        for record in records
+        for value in record.__dict__.values()
+    )
+    assert all(
+        not key.endswith(
+            ("code", "state", "token", "cookie", "secret", "key", "verifier")
+        )
+        for record in records
+        for key in record.__dict__
+        if key in {"run_id", "attempt", "exception_type"}
+    )
+
+
+def test_finalize_run_returns_false_when_fallback_update_fails(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    fake_session = _FakeFinalizeSession(failures=4)
+    sleeps: list[float] = []
+
+    with caplog.at_level(logging.WARNING, logger="app.database.run_lifecycle"):
+        assert (
+            finalize_run(
+                fake_session,
+                721,
+                _successful_pipeline_result(),
+                sleep=sleeps.append,
+            )
+            is False
+        )
+
+    assert sleeps == [0.5, 1.0]
+    assert fake_session.statements == []
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "app.database.run_lifecycle"
+    ]
+    assert {record.exception_type for record in records} == {"RuntimeError"}
+    assert "sensitive" not in caplog.text.lower()
+    assert all(
+        "sensitive" not in repr(value).lower()
+        for record in records
+        for value in record.__dict__.values()
+    )
+
+
+def test_finalize_run_logs_only_sleep_exception_class(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    fake_session = _FakeFinalizeSession(failures=1)
+
+    def failing_sleep(delay: float) -> None:
+        del delay
+        raise LookupError("sensitive sleep detail")
+
+    with caplog.at_level(logging.WARNING, logger="app.database.run_lifecycle"):
+        assert finalize_run(
+            fake_session,
+            722,
+            _successful_pipeline_result(),
+            sleep=failing_sleep,
+        )
+
+    assert len(fake_session.statements) == 1
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "app.database.run_lifecycle"
+    ]
+    assert {record.exception_type for record in records} == {
+        "LookupError",
+        "RuntimeError",
+    }
+    assert "sensitive" not in caplog.text.lower()
+    assert all(
+        "sensitive" not in repr(value).lower()
+        for record in records
+        for value in record.__dict__.values()
     )
 
 
