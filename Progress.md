@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | **Last updated** | 2026-12-02 |
-| **Updated by** | AI builder (S8b-1 implementation; S7 committed and CI green) |
+| **Updated by** | AI builder (S8b-2 implementation; S8b-1 committed and CI green) |
 | **Placement** | Repository root, next to `AGENTS.md` |
 
 ---
@@ -14,11 +14,11 @@
 
 | | |
 | --- | --- |
-| **Overall status** | Phase 2 in progress (S6-S7 committed with CI green; S8a and S8b-1 implemented locally) |
+| **Overall status** | Phase 2 in progress (S6-S7 committed with CI green; S8a implemented; S8b-1 committed with CI green; S8b-2 implemented locally) |
 | **Current phase** | Phase 2 - Analysis Core |
-| **Next task** | Human PostgreSQL test rerun/review for S8b-1, then S8b-2 planning (2.33) |
-| **Blocked?** | No - S8b-1 test fixes are in; PostgreSQL tests await human rerun |
-| **Last human approval** | 2026-12-02, S8b-1 scope and P95-P103 decisions |
+| **Next task** | Human review/commit/CI for S8b-2, then S8b-3 planning (2.4) |
+| **Blocked?** | No - S8b-2 is implemented locally; PostgreSQL tests await human run |
+| **Last human approval** | 2026-12-02, S8b-2 scope and P104 decision |
 
 ---
 
@@ -46,11 +46,11 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 
 | | |
 | --- | --- |
-| **Task ID** | S8b-1 implementation (2.30, database stage recorder, finalization) |
-| **Title** | Transactional batch persistence, stage recording, and finalization |
+| **Task ID** | S8b-2 implementation (2.33, retention pruning) |
+| **Title** | Repository-scoped analysis-run retention |
 | **Status** | Implemented locally; PostgreSQL tests await human run and review |
-| **Plan** | Added `DatabaseResultSink`, `DatabaseStageRecorder`, and `finalize_run` with focused mapping and PostgreSQL tests. No pipeline, models/migrations, settings, service, API, or design-document changes. |
-| **Notes / problems** | The human's first PostgreSQL run had 9 failures, all test-side; the first fix round addressed them. The second fix round corrected the wrong hand-sorted file/finding expectations in the persistence test. Import-safe mapping tests: 3 passed with `--noconftest`; Ruff check and format passed. PostgreSQL tests were not run in this round; human rerun is pending. The standalone SQLAlchemy/psycopg dialect probe confirmed multi-row `INSERT ... RETURNING id, path` compilation for installed SQLAlchemy 2.1.4 and psycopg 3.3.6; actual PostgreSQL execution remains unverified here. No `.env` read; no command imported `app.config`. S8b-2 retention and S8b-3 settings/capacity/service/wiring remain unstarted; S9 still needs a real-repository exit run. |
+| **Plan** | Added `app/database/run_retention.py` with repository-row locking, separate completed/failed retention limits, and database-cascade deletion; added PostgreSQL-fixture tests. No wiring, schema, settings, service, API, or design-document changes. |
+| **Notes / problems** | Ruff check and format check passed. PostgreSQL tests were not run under the explicit instruction not to invoke pytest or app-config/import commands; tests require the existing PostgreSQL fixture. Cascade and reference checks found only the intended analysis-run -> files -> findings chain. No `.env` read; no pytest/settings/import command was run. S8b-3 settings/capacity/service/wiring and S8c results API remain unstarted; S9 still needs a real-repository exit run. |
 
 ### Phase 2 approved stage map
 
@@ -67,13 +67,13 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 | S6 | Static rules and duplicate detection (2.21-2.24) |
 | S7 | Security checks (2.25-2.28) |
 | S8a | Pure pipeline, deadline, and stage logging (2.29, 2.6, 2.32) |
-| S8b-1 | Batch persistence, DB stage recorder, and finalization (2.30) |
-| S8b-2 | Retention (2.33) |
+| S8b-1 | Batch persistence, DB stage recorder, and finalization (2.30; committed, CI green) |
+| S8b-2 | Retention (2.33; implemented locally) |
 | S8b-3 | Settings, capacity, service, and background execution/wiring (2.4) |
 | S8c | Results API and route logging/authorization integration (2.3, 2.31) |
 | S9 | Real small-repository exit run, performance/finding review, and close-out |
 
-Each stage starts with PLAN ONLY and human approval before implementation. S8a and S8b-1 are implemented locally; S8b-1 PostgreSQL tests and human review remain pending. S8b-2, S8b-3, and S8c have not started. S9 still needs the real-repository exit run and close-out. S3c container validation is complete as UID 10001. S4 completion requires a handoff message to a new chat. S5b must preserve all 29 ML tests, the ML final-set output, and JM1 hash byte-identically; it must report whether the P51 correction changes any 0.9.9 aggregates or G0 fixture output.
+Each stage starts with PLAN ONLY and human approval before implementation. S8a is implemented; S8b-1 is committed with CI green; S8b-2 is implemented locally and its PostgreSQL tests await human run and review. S8b-3 and S8c have not started. S9 still needs the real-repository exit run and close-out. S3c container validation is complete as UID 10001. S4 completion requires a handoff message to a new chat. S5b must preserve all 29 ML tests, the ML final-set output, and JM1 hash byte-identically; it must report whether the P51 correction changes any 0.9.9 aggregates or G0 fixture output.
 
 ---
 
@@ -86,6 +86,8 @@ Record each finished task by **ID only** (the task text lives in `Phases.md`; do
 | 2.21-2.24 | 2026-11-30 | `d6cf0c1`; committed, CI green | Focused `test_static_rules.py`: 34 passed; Ruff check and format passed; Pylance syntax checks passed for both changed Python files. Clean subprocess import-safety and PYTHONHASHSEED 1/2 determinism tests passed. Human verification: full backend with PostgreSQL 427 passed/15 skipped; Linux container static_rules+metrics 65 passed; ML 53 passed; JM1 hash unchanged. | Added pure threshold rules and bounded incremental duplicate scanning. Correction: the earlier 500,000-token 75.396-second/124.09-MiB-peak (19.24-MiB-current) measurement used tracemalloc and is not representative. Human uninstrumented timings: 500,000 unique tokens/5 files, 6.7 seconds/0 findings/no truncation; one periodic 90,000-token file, 0.6 seconds/882 findings; five identical unique 90,000-token files, 3.6 seconds/450,000 tokens/5 findings; five identical periodic files, 3.0 seconds/886 findings; five identical 4,000-function files, 3.0 seconds/420,000 tokens/5 findings. Tracemalloc on the 450,000-token case: 53.0-MiB peak and 54.9 seconds due to tracing. The earlier in-memory project scan parsed 48 files/38,732 tokens in 0.413 seconds and found 2 duplicates. No `.env` read. |
 | 2.25-2.28 | 2026-12-02 | `06d2036`; committed, CI green (human-confirmed) | Focused security tests: 45 passed; Ruff clean; fresh-subprocess import-safety and PYTHONHASHSEED 1/2 tests passed. Human verification: full backend with PostgreSQL 472 passed/15 skipped; Linux security tests 45 passed; ML 53 passed; JM1 hash unchanged; independent 80-file leak check: 24 findings (23 LOW in backend/tests, 1 HIGH in ml/fixtures/g0/api_key_assignment), 0 value leaks. | Stateful `SecurityScanner` parses once; masked excerpt is `name = "[REDACTED]"`; unsafe excerpts are NULL. Recorded P70-P79, Watch 12, and doc item 18. No `.env` read. |
 | 2.29, 2.6, 2.32 | 2026-12-02 | awaiting human review, commit, and CI | `pytest --noconftest -p no:cacheprovider tests\test_pipeline.py -q`: 37 passed; Ruff check and format passed; fresh subprocess confirmed importing `app.analyzer.pipeline` does not load `app.config`; E2E used local Git fixtures only. | S8a pipeline and cooperative pass deadlines; a deadline at successful persist return does not change success; discovery warnings stay unchanged; no DB, settings, routes, or design documents touched. No `.env` read. |
+| 2.30 | 2026-12-02 | `40a9250`; committed, CI green (human-confirmed) | PostgreSQL tests were not rerun here; human confirmed CI green. | S8b-1 batch persistence, stage recording, and finalization. The human-reported PostgreSQL test fixes are retained; no pipeline, model/migration, settings, service, or API changes. |
+| 2.33 | 2026-12-02 | awaiting human review, commit, and CI | Ruff check and format check passed. PostgreSQL tests were added but not run per the explicit instruction not to invoke pytest or app-config/import commands. | S8b-2 repository-locked retention with latest-10 completed and latest-1 failed policies; completed and failed runs are pruned independently. Tests cover ordering/ties, cascades, limits, statuses, repository isolation, idempotence, lock SQL, logging, and invalid limits. |
 | C1 | 2026-11-30 | awaiting human commit | Verified Python 3.12, backend install/default working directory, no path filters or job conditions, all ML inputs/schema tracked, and third-party test imports covered by backend requirements. Ruff check/format and `git diff --check` passed; Progress.md ASCII/LF verified. No YAML parser available; pytest not run per instruction. | Out-of-phase CI change approved under P55; adds one ML test step to the existing backend job and import-order note. CI remains four jobs. |
 | S5b | 2026-11-30 | awaiting human commit | Focused metrics tests: 31 passed; ML tests: 53 passed (29 existing plus 24 new); 229-file baseline: 1,853 units, 0 mismatches; three external samples: 411 files, 1,058 units, 0 mismatches; baseline-equivalent range: 1,976 units, exact match ignoring elapsed time; JM1 final-set stdout byte-identical; JM1 SHA-256 unchanged; Ruff check, format check, and `git diff --check` passed. | P54 fixed the 10 pre-fix missing metrics units. Pre-fix categories: missing 10, extra 0, name differences 0, line-bound differences 0. No wildcard-case deltas. Human commit and CI remain pending. |
 | 2.12 | 2026-11-28 | `69d4963`; committed | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Discovery warnings apply only to directories and supported-extension candidates; entry/depth boundaries match `scan_tree` on non-excluded trees. |
@@ -276,6 +278,7 @@ The full schedule is in `Phases.md` section 3. The AI must **ask** for each deci
 | P101 S8 sink stale-run guard | S8b-1 | Decided (human, 2026-12-02) | `DatabaseResultSink.persist` locks the run row `FOR UPDATE` and requires status `running`; otherwise raise a dedicated stale-run error, which the pipeline maps to `analysis_failed`. |
 | P102 S8 insert bind budget | S8b-1 | Decided (human, 2026-12-02) | Keep each insert statement at or below 30000 bind parameters. |
 | P103 S8 capacity guard | S8b-3 | Decided (human, 2026-12-02) | Capacity guard exposes non-blocking `try_acquire()` and releases exactly once per holder. |
+| P104 S8 retention pruning contract | S8b-2 | Decided (human, 2026-12-02) | In `app/database/run_retention.py`, expose `KEEP_COMPLETED_RUNS=10`, `KEEP_FAILED_RUNS=1`, `RetentionResult`, and `prune_runs(session_factory, repository_id, *, keep_completed=KEEP_COMPLETED_RUNS, keep_failed=KEEP_FAILED_RUNS)`. Validate integer, non-boolean, nonnegative limits. In one transaction, lock the repository row `FOR UPDATE`, select completed and failed run IDs independently by `created_at DESC, id DESC`, and delete those beyond their limits; rely on the verified `ON DELETE CASCADE` chain. Never delete queued/running runs, touch another repository, change run statuses, or wire retention outside `execute_analysis_run` after terminal update; never run it at startup. Catch any `Exception` raised during pruning, log only its class name, and return `None`. |
 | S8 metrics input | S8 | Decided (human, 2026-11-29) | Pass raw bytes to `extract_metrics`. P19 `decode_source_bytes` uses `utf-8-sig` and strips a BOM; metrics uses UTF-8 with replacement for line counting and preserves the BOM. Do not pass decoded text to metrics. |
 | Q1 run creation time | S2 | Decided (human, 2026-11-08) | analysis_runs.created_at is timestamptz NOT NULL DEFAULT now(). |
 | Q2 commit SHA type | S2 | Decided (human, 2026-11-08) | commit_sha is nullable String(64). |
@@ -355,7 +358,8 @@ Newest first. One entry per session. Keep entries short.
 
 | Date | Session summary | Tasks touched | Open questions raised |
 |---|---|---|---|
-| 2026-12-02 | Implemented S8b-1 and fixed the human-reported PostgreSQL test issues: initial human run had 9 failures, all test-side. Restored the generic persistence failure test, kept stale-run coverage separately, corrected test helpers/session reads/log assertions, and used the shared run-status constant. PostgreSQL tests were not rerun here. | 2.30; S8b-1 fix round | Human PostgreSQL rerun/review; then S8b-2 retention plan. |
+| 2026-12-02 | Implemented S8b-2 retention under P92/P99/P104: added repository-row-locked pruning, separate limits of 10 completed and 1 failed run, exception-class-only logging, and focused PostgreSQL-fixture tests. Ruff check and format check passed; PostgreSQL tests were not run under the explicit restriction. Confirmed file and finding deletion cascades and no other schema references to analysis_runs. Updated S8b-1 status to committed with CI green. | 2.33; S8b-2 | Human PostgreSQL test run/review, commit, and CI. |
+| 2026-12-02 | Implemented S8b-1 and fixed the human-reported PostgreSQL test issues: initial human run had 9 failures, all test-side. Restored the generic persistence failure test, kept stale-run coverage separately, corrected test helpers/session reads/log assertions, and used the shared run-status constant. Subsequently committed as `40a9250`; CI green (human-confirmed). PostgreSQL tests were not rerun here. | 2.30; S8b-1 fix round | Human PostgreSQL test rerun/review; S8b-2 retention implementation. |
 | 2026-12-02 | Implemented S8a: pure pipeline orchestration, deadline checks, and stage logging. Focused `--noconftest` pipeline tests: 37 passed; Ruff check/format passed; a fresh subprocess confirmed the pipeline import does not load `app.config`; E2E used local Git repositories and the real clone helper through the approved test-only collaborator. A deadline reached exactly at successful `persist()` return still completed cleanup and returned success. Updated P80-P94, S8 split, and Watches 13-14. No `.env` read; no PRD, Architecture, or Phases edits. | 2.29, 2.6, 2.32; S8a fix round | Follow the recorded P88/P89/P94 deferrals in their assigned stages; S9 real-repository exit run. |
 | 2026-12-02 | S7 fix round: changed final scanner ordering to path/line/type/message/source position; added grammar-verified `augmented_assignment_expression` handling; documented known false negatives; removed the in-process config assertion and retained it only in the dedicated subprocess import-safety test. Focused security tests: 45 passed; Ruff check/format passed. Probe showed augmented assignments in JS/TS/TSX use `left` and `right` fields; `app.config` stayed unloaded. Human-reported full-suite failure was the removed in-process assertion; human-reported independent leak check: 80 files, 24 findings (23 LOW in backend/tests and 1 HIGH in ml/fixtures/g0/api_key_assignment), 0 leaks; ML 53 passed; Linux security tests 45 passed. | S7 fix round | S8 warning codes/messages for file_finding_cap and finding_cap. |
 | 2026-12-01 | S6 fix-round correction: the prior 500,000-token 75.396-second/124.09-MiB-peak (19.24-MiB-current) measurement was under tracemalloc and is not representative. Human timings without tracemalloc: 500,000 unique tokens/5 files, 6.7 seconds/0 findings/no truncation; one periodic 90,000-token file, 0.6 seconds/882 findings; five identical unique 90,000-token files, 3.6 seconds/450,000 tokens/5 findings; five identical periodic files, 3.0 seconds/886 findings; five identical 4,000-function files, 3.0 seconds/420,000 tokens/5 findings. The 450,000-token tracemalloc run peaked at 53.0 MiB and took 54.9 seconds due to tracing. Human validation: full backend with PostgreSQL 427 passed/15 skipped; Linux static_rules+metrics 65 passed; ML 53 passed; JM1 hash unchanged. Recorded P69. | S6 fix round; P69 | Warning-code/message and threshold Settings names/defaults for S8. |
