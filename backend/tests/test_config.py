@@ -7,7 +7,7 @@ import pytest
 from conftest import assert_safe_test_database
 from pydantic import ValidationError
 
-from app.config import Settings
+from app.analyzer.static_rules import DEFAULT_THRESHOLDS
 
 REQUIRED_SETTINGS = {
     "SESSION_SECRET": "test-session-secret-for-testing-only-32bytes",
@@ -19,6 +19,27 @@ REQUIRED_SETTINGS = {
     "API_BASE_URL": "http://localhost:8000",
 }
 DEFAULT_TEMP_CLONE_DIR = Path(tempfile.gettempdir()) / "repopulse-clones"
+
+
+def _settings(**values: object):
+    from app.config import Settings
+
+    return Settings(**values)
+
+
+@pytest.fixture(autouse=True)
+def clear_analysis_settings_from_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in (
+        "MAX_CONCURRENT_ANALYSES",
+        "CLONE_TIMEOUT_SECONDS",
+        "STATIC_COMPLEXITY_THRESHOLD",
+        "STATIC_FUNCTION_LOC_THRESHOLD",
+        "STATIC_FILE_LOC_THRESHOLD",
+        "STATIC_IMPORTS_THRESHOLD",
+    ):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.mark.parametrize("missing_field", REQUIRED_SETTINGS)
@@ -35,7 +56,7 @@ def test_missing_required_env_var_fails_fast(
         if field != missing_field
     }
     with pytest.raises(ValidationError) as exc_info:
-        Settings(_env_file=None, **values)
+        _settings(_env_file=None, **values)
     assert missing_field in str(exc_info.value)
     assert REQUIRED_SETTINGS["SESSION_SECRET"] not in str(exc_info.value)
 
@@ -45,7 +66,7 @@ def test_blank_github_public_api_token_is_rejected() -> None:
     values = REQUIRED_SETTINGS | {"GITHUB_PUBLIC_API_TOKEN": "  "}
 
     with pytest.raises(ValidationError) as exc_info:
-        Settings(_env_file=None, **values)
+        _settings(_env_file=None, **values)
     assert "GITHUB_PUBLIC_API_TOKEN" in str(exc_info.value)
 
 
@@ -53,17 +74,17 @@ def test_short_session_secret_is_rejected() -> None:
     values = REQUIRED_SETTINGS | {"SESSION_SECRET": "too-short"}
 
     with pytest.raises(ValidationError) as exc_info:
-        Settings(_env_file=None, **values)
+        _settings(_env_file=None, **values)
 
     assert "SESSION_SECRET" in str(exc_info.value)
 
 
 def test_source_file_size_setting_default_and_boundaries() -> None:
-    default_settings = Settings(_env_file=None, **REQUIRED_SETTINGS)
+    default_settings = _settings(_env_file=None, **REQUIRED_SETTINGS)
     assert default_settings.MAX_SOURCE_FILE_SIZE_BYTES == 1_048_576
 
     for size in (1, 16_777_216):
-        configured = Settings(
+        configured = _settings(
             _env_file=None,
             **REQUIRED_SETTINGS,
             MAX_SOURCE_FILE_SIZE_BYTES=size,
@@ -77,18 +98,105 @@ def test_invalid_source_file_size_setting_is_rejected(size: object) -> None:
         ValidationError,
         match="MAX_SOURCE_FILE_SIZE_BYTES must be an integer from 1 to 16777216.",
     ):
-        Settings(
+        _settings(
             _env_file=None,
             **REQUIRED_SETTINGS,
             MAX_SOURCE_FILE_SIZE_BYTES=size,
         )
 
 
+def test_analysis_settings_defaults_and_static_threshold_alignment() -> None:
+    settings = _settings(_env_file=None, **REQUIRED_SETTINGS)
+
+    assert settings.MAX_CONCURRENT_ANALYSES == 2
+    assert settings.CLONE_TIMEOUT_SECONDS == 120
+    assert (
+        settings.STATIC_COMPLEXITY_THRESHOLD,
+        settings.STATIC_FUNCTION_LOC_THRESHOLD,
+        settings.STATIC_FILE_LOC_THRESHOLD,
+        settings.STATIC_IMPORTS_THRESHOLD,
+    ) == (
+        DEFAULT_THRESHOLDS.complexity,
+        DEFAULT_THRESHOLDS.function_loc,
+        DEFAULT_THRESHOLDS.file_loc,
+        DEFAULT_THRESHOLDS.imports,
+    )
+
+
+def test_analysis_setting_valid_boundaries_and_environment_strings() -> None:
+    settings = _settings(
+        _env_file=None,
+        **REQUIRED_SETTINGS,
+        MAX_CONCURRENT_ANALYSES="1",
+        CLONE_TIMEOUT_SECONDS="1",
+        STATIC_COMPLEXITY_THRESHOLD="0",
+        STATIC_FUNCTION_LOC_THRESHOLD=0,
+        STATIC_FILE_LOC_THRESHOLD=0,
+        STATIC_IMPORTS_THRESHOLD=0,
+    )
+
+    assert settings.MAX_CONCURRENT_ANALYSES == 1
+    assert settings.CLONE_TIMEOUT_SECONDS == 1
+    assert settings.STATIC_COMPLEXITY_THRESHOLD == 0
+    assert settings.STATIC_FUNCTION_LOC_THRESHOLD == 0
+    assert settings.STATIC_FILE_LOC_THRESHOLD == 0
+    assert settings.STATIC_IMPORTS_THRESHOLD == 0
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("MAX_CONCURRENT_ANALYSES", 0),
+        ("MAX_CONCURRENT_ANALYSES", -1),
+        ("CLONE_TIMEOUT_SECONDS", 0),
+        ("CLONE_TIMEOUT_SECONDS", -1),
+        ("STATIC_COMPLEXITY_THRESHOLD", -1),
+        ("STATIC_FUNCTION_LOC_THRESHOLD", -1),
+        ("STATIC_FILE_LOC_THRESHOLD", -1),
+        ("STATIC_IMPORTS_THRESHOLD", -1),
+    ],
+)
+def test_analysis_integer_settings_enforce_minimum(field: str, value: int) -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        _settings(
+            _env_file=None,
+            **REQUIRED_SETTINGS,
+            **{field: value},
+        )
+
+    assert field in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "MAX_CONCURRENT_ANALYSES",
+        "CLONE_TIMEOUT_SECONDS",
+        "STATIC_COMPLEXITY_THRESHOLD",
+        "STATIC_FUNCTION_LOC_THRESHOLD",
+        "STATIC_FILE_LOC_THRESHOLD",
+        "STATIC_IMPORTS_THRESHOLD",
+    ],
+)
+@pytest.mark.parametrize("value", [True, 1.5, "not-an-integer"])
+def test_analysis_integer_settings_reject_non_integer_values(
+    field: str, value: object
+) -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        _settings(
+            _env_file=None,
+            **REQUIRED_SETTINGS,
+            **{field: value},
+        )
+
+    assert field in str(exc_info.value)
+
+
 def test_temp_clone_dir_defaults_and_accepts_absolute_path(tmp_path: Path) -> None:
-    default_settings = Settings(_env_file=None, **REQUIRED_SETTINGS)
+    default_settings = _settings(_env_file=None, **REQUIRED_SETTINGS)
     assert default_settings.TEMP_CLONE_DIR == DEFAULT_TEMP_CLONE_DIR
 
-    configured = Settings(
+    configured = _settings(
         _env_file=None,
         **REQUIRED_SETTINGS,
         TEMP_CLONE_DIR=tmp_path,
@@ -99,7 +207,7 @@ def test_temp_clone_dir_defaults_and_accepts_absolute_path(tmp_path: Path) -> No
 @pytest.mark.parametrize("value", ["relative/path", ""])
 def test_temp_clone_dir_optional_and_rejects_relative_path(value: str) -> None:
     if value == "":
-        settings_value = Settings(
+        settings_value = _settings(
             _env_file=None,
             **REQUIRED_SETTINGS,
             TEMP_CLONE_DIR=value,
@@ -109,7 +217,7 @@ def test_temp_clone_dir_optional_and_rejects_relative_path(value: str) -> None:
     with pytest.raises(
         ValidationError, match="TEMP_CLONE_DIR must be an absolute path."
     ):
-        Settings(_env_file=None, **REQUIRED_SETTINGS, TEMP_CLONE_DIR=value)
+        _settings(_env_file=None, **REQUIRED_SETTINGS, TEMP_CLONE_DIR=value)
 
 
 def test_safe_test_database_name_is_accepted() -> None:
@@ -154,7 +262,7 @@ def test_missing_settings_error_redacts_process_environment_values(
         monkeypatch.setenv(field, value)
 
     with pytest.raises(ValidationError) as exc_info:
-        Settings(_env_file=None)
+        _settings(_env_file=None)
 
     error_output = f"{exc_info.value}\n{exc_info.value!r}"
     assert "GITHUB_CLIENT_ID" in error_output

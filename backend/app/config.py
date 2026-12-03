@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field, StringConstraints, field_validator
+from pydantic import Field, StringConstraints, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Resolve .env relative to this file, not the working directory.
@@ -26,6 +26,14 @@ MAX_SOURCE_FILE_SIZE_BYTES_LIMIT = 16_777_216
 
 def _default_temp_clone_dir() -> Path:
     return Path(tempfile.gettempdir()) / "repopulse-clones"
+
+
+def _parse_integer_setting(value: object, *, minimum: int, message: str) -> int:
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        value = int(value)
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise ValueError(message)
+    return value
 
 
 class Settings(BaseSettings):
@@ -44,8 +52,40 @@ class Settings(BaseSettings):
     MAX_REPO_SIZE_MB: int = 50
     MAX_SOURCE_FILES: int = 1000
     ANALYSIS_TIMEOUT_SECONDS: int = 300
+    MAX_CONCURRENT_ANALYSES: int = 2
+    CLONE_TIMEOUT_SECONDS: int = 120
+    STATIC_COMPLEXITY_THRESHOLD: int = 10
+    STATIC_FUNCTION_LOC_THRESHOLD: int = 50
+    STATIC_FILE_LOC_THRESHOLD: int = 500
+    STATIC_IMPORTS_THRESHOLD: int = 20
     MAX_SOURCE_FILE_SIZE_BYTES: int = 1_048_576
     TEMP_CLONE_DIR: Path = Field(default_factory=_default_temp_clone_dir)
+
+    @field_validator(
+        "MAX_CONCURRENT_ANALYSES",
+        "CLONE_TIMEOUT_SECONDS",
+        mode="before",
+    )
+    @classmethod
+    def validate_positive_analysis_limits(
+        cls, value: object, info: ValidationInfo
+    ) -> int:
+        name = info.field_name or "Analysis limit"
+        message = f"{name} must be a positive integer."
+        return _parse_integer_setting(value, minimum=1, message=message)
+
+    @field_validator(
+        "STATIC_COMPLEXITY_THRESHOLD",
+        "STATIC_FUNCTION_LOC_THRESHOLD",
+        "STATIC_FILE_LOC_THRESHOLD",
+        "STATIC_IMPORTS_THRESHOLD",
+        mode="before",
+    )
+    @classmethod
+    def validate_static_thresholds(cls, value: object, info: ValidationInfo) -> int:
+        name = info.field_name or "Static threshold"
+        message = f"{name} must be a nonnegative integer."
+        return _parse_integer_setting(value, minimum=0, message=message)
 
     @field_validator("MAX_SOURCE_FILE_SIZE_BYTES", mode="before")
     @classmethod
