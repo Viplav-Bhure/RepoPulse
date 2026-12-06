@@ -4,8 +4,8 @@
 
 | | |
 | --- | --- |
-| **Last updated** | 2026-12-03 |
-| **Updated by** | AI builder (S8b-3b implementation; S8b-3a committed and CI green) |
+| **Last updated** | 2026-12-06 |
+| **Updated by** | AI builder (S8c-1 test fix; S8b-3b committed and CI green) |
 | **Placement** | Repository root, next to `AGENTS.md` |
 
 ---
@@ -14,11 +14,11 @@
 
 | | |
 | --- | --- |
-| **Overall status** | Phase 2 in progress (S6-S7 committed with CI green; S8a implemented; S8b-1, S8b-2, and S8b-3a committed with CI green; S8b-3b implemented locally) |
+| **Overall status** | Phase 2 in progress (S6-S7 committed with CI green; S8a implemented; S8b-1, S8b-2, S8b-3a, and S8b-3b committed with CI green; S8c-1 implemented locally) |
 | **Current phase** | Phase 2 - Analysis Core |
-| **Next task** | Human review, tests, commit, and CI for S8b-3b; then S8c planning |
-| **Blocked?** | No - S8b-3b is implemented locally; tests await human run |
-| **Last human approval** | 2026-12-03, S8b-3b scope and P111-P114 decisions |
+| **Next task** | Human tests, review, commit, and CI for S8c-1; then S8c-2 planning |
+| **Blocked?** | No - S8c-1 is implemented locally; tests await human run |
+| **Last human approval** | 2026-12-05, S8c-1 scope and P115-P124 decisions |
 
 ---
 
@@ -46,11 +46,11 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 
 | | |
 | --- | --- |
-| **Task ID** | S8b-3b implementation (2.4, injected background execution) |
-| **Title** | Production background analysis execution |
-| **Status** | Implemented locally; Ruff passed; tests await human run and review |
-| **Plan** | Added frozen production/test dependencies, synchronous background execution, result finalization and post-finalization retention, sanitized task lifecycle logs, and PostgreSQL-backed local-Git E2E/failure-path tests. No routes, schemas, startup wiring, settings, database schema, or design documents changed. |
-| **Notes / problems** | No `.env` read; no pytest/settings/import command was run. `AnalysisDependencies` holds no GitHub token; production precheck captures it in a closure. The requested masked excerpt was adjusted to `API_TOKEN = "[REDACTED]"` after confirming the existing scanner derives the excerpt from the sensitive identifier; scanner behavior was not changed. First human PostgreSQL run: 587 passed, 3 failed in the log-field test helper; this round excludes formatter-added `message` and `asctime` fields. |
+| **Task ID** | S8c-1 implementation (2.3, analysis start and status routes) |
+| **Title** | Analysis start and status API |
+| **Status** | Implemented locally; Ruff passed; PostgreSQL tests await human run |
+| **Plan** | Added the approved analyze and status routes, response schemas, lazy/injectable session-factory and runner providers, router registration, and focused route tests. S8c-2 (2.31 and file/finding ownership) remains a separate prompt. |
+| **Notes / problems** | First human PostgreSQL run: 607 passed, 3 failed due to shared-connection savepoint rollback in the test fixture. The route test override now commits its request savepoint before close; tests were not run in this fix round. FastAPI 0.143.0 / Starlette 1.7.0; see Watch 17. Architecture section 40 still lists extra GET routes; human deferred a docs-only correction. |
 
 ### Phase 2 approved stage map
 
@@ -70,11 +70,12 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 | S8b-1 | Batch persistence, DB stage recorder, and finalization (2.30; committed, CI green) |
 | S8b-2 | Retention (2.33; committed, CI green) |
 | S8b-3a | Settings, capacity, queued-run helpers, and options mapping (partial 2.4; committed, CI green) |
-| S8b-3b | Injected dependencies, background execution, and end-to-end test (partial 2.4; implemented locally) |
-| S8c | Results API and route logging/authorization integration (2.3, 2.31) |
+| S8b-3b | Injected dependencies, background execution, and end-to-end test (partial 2.4; committed, CI green) |
+| S8c-1 | Analysis start and status API (2.3; implemented locally) |
+| S8c-2 | Results API and file/finding authorization (2.31; separate prompt, not started) |
 | S9 | Real small-repository exit run, performance/finding review, and close-out |
 
-Each stage starts with PLAN ONLY and human approval before implementation. S8a is implemented; S8b-1, S8b-2, and S8b-3a are committed with CI green; S8b-3b is implemented locally, with tests awaiting human run and review. S8c has not started. S8b-3a/b use the approved split P110. S9 still needs the real-repository exit run and close-out. S3c container validation is complete as UID 10001. S4 completion requires a handoff message to a new chat. S5b must preserve all 29 ML tests, the ML final-set output, and JM1 hash byte-identically; it must report whether the P51 correction changes any 0.9.9 aggregates or G0 fixture output.
+Each stage starts with PLAN ONLY and human approval before implementation. S8a is implemented; S8b-1, S8b-2, and S8b-3a/b are committed with CI green (human-confirmed); S8c-1 is implemented locally, with tests awaiting human run. S8c-2 remains a separate prompt. S8b-3a/b use the approved split P110. S9 still needs the real-repository exit run and close-out. S3c container validation is complete as UID 10001. S4 completion requires a handoff message to a new chat. S5b must preserve all 29 ML tests, the ML final-set output, and JM1 hash byte-identically; it must report whether the P51 correction changes any 0.9.9 aggregates or G0 fixture output.
 
 ---
 
@@ -89,7 +90,7 @@ Record each finished task by **ID only** (the task text lives in `Phases.md`; do
 | 2.29, 2.6, 2.32 | 2026-12-02 | awaiting human review, commit, and CI | `pytest --noconftest -p no:cacheprovider tests\test_pipeline.py -q`: 37 passed; Ruff check and format passed; fresh subprocess confirmed importing `app.analyzer.pipeline` does not load `app.config`; E2E used local Git fixtures only. | S8a pipeline and cooperative pass deadlines; a deadline at successful persist return does not change success; discovery warnings stay unchanged; no DB, settings, routes, or design documents touched. No `.env` read. |
 | 2.30 | 2026-12-02 | `40a9250`; committed, CI green (human-confirmed) | PostgreSQL tests were not rerun here; human confirmed CI green. | S8b-1 batch persistence, stage recording, and finalization. The human-reported PostgreSQL test fixes are retained; no pipeline, model/migration, settings, service, or API changes. |
 | 2.33 | 2026-12-02 | committed, CI green (human-confirmed) | Ruff check and format check passed. PostgreSQL tests were added but not run here per the explicit instruction not to invoke pytest or app-config/import commands. | S8b-2 repository-locked retention with latest-10 completed and latest-1 failed policies; completed and failed runs are pruned independently. Tests cover ordering/ties, cascades, limits, statuses, repository isolation, idempotence, lock SQL, logging, and invalid limits. |
-| 2.4 | 2026-12-03 | S8b-3a committed, CI green (human-confirmed); S8b-3b awaiting human review, tests, commit, and CI | Ruff only; tests not run here under the explicit instruction. PostgreSQL-backed service tests and local-Git E2E cases were added. | S8b-3a added settings, capacity, queued-run helpers, and options mapping. S8b-3b adds dependency injection, synchronous execution, finalization/retention orchestration, safe task logs, and E2E/failure-path coverage. Task 2.4 is implemented locally. |
+| 2.4 | 2026-12-05 | S8b-3a and S8b-3b committed, CI green (human-confirmed) | Ruff passed; tests were not run by the builder. Human-confirmed CI green. | S8b-3a added settings, capacity, queued-run helpers, and options mapping. S8b-3b added dependency injection, synchronous execution, finalization/retention orchestration, safe task logs, and E2E/failure-path coverage. Task 2.4 is complete. |
 | C1 | 2026-11-30 | awaiting human commit | Verified Python 3.12, backend install/default working directory, no path filters or job conditions, all ML inputs/schema tracked, and third-party test imports covered by backend requirements. Ruff check/format and `git diff --check` passed; Progress.md ASCII/LF verified. No YAML parser available; pytest not run per instruction. | Out-of-phase CI change approved under P55; adds one ML test step to the existing backend job and import-order note. CI remains four jobs. |
 | S5b | 2026-11-30 | awaiting human commit | Focused metrics tests: 31 passed; ML tests: 53 passed (29 existing plus 24 new); 229-file baseline: 1,853 units, 0 mismatches; three external samples: 411 files, 1,058 units, 0 mismatches; baseline-equivalent range: 1,976 units, exact match ignoring elapsed time; JM1 final-set stdout byte-identical; JM1 SHA-256 unchanged; Ruff check, format check, and `git diff --check` passed. | P54 fixed the 10 pre-fix missing metrics units. Pre-fix categories: missing 10, extra 0, name differences 0, line-bound differences 0. No wildcard-case deltas. Human commit and CI remain pending. |
 | 2.12 | 2026-11-28 | `69d4963`; committed | Focused discovery tests with `--noconftest`: 18 passed, 7 skipped; Ruff check and format check passed; `git diff --check` passed. | Discovery warnings apply only to directories and supported-extension candidates; entry/depth boundaries match `scan_tree` on non-excluded trees. |
@@ -291,6 +292,17 @@ The full schedule is in `Phases.md` section 3. The AI must **ask** for each deci
 | P112 S8b-3 executor contract | S8b-3b | Decided (human, 2026-12-03) | `execute_analysis_run(run_id, slot, *, dependencies=None)` is synchronous, never raises, and releases a provided slot exactly once in `finally`, including dependency-build failures. |
 | P113 S8b-3 execution sequence | S8b-3b | Decided (human, 2026-12-03) | Load run/repository in a fresh short session; fail missing rows; CAS queued->running and return on `RunStateConflict`; construct a validated `PipelineRepository`, real recorder/sink, and workspace collaborators; run the pipeline; finalize its returned result; prune only after a confirmed terminal update. Pipeline exceptions map through pipeline behavior; unexpected exceptions outside it call `fail_active_run`. Emit only sanitized task lifecycle fields and exception class names. |
 | P114 S8c scheduling failure cleanup | S8c | Decided (human, 2026-12-03) | Call `fail_queued_run()` inside a `try` and release the acquired slot in `finally`, because queued-run failure persistence can itself raise. `fail_active_run()` remains best-effort and never raises. |
+| P115 S8c repository eligibility | S8c-1 | Decided (human, 2026-12-05) | Return 409 `repository_not_analyzable` for archived repositories, empty default branches, or `is_available=false`; use the existing eligibility helper plus the availability check, without changing repository-list behavior. |
+| P116 S8c analyze response | S8c-1 | Decided (human, 2026-12-05) | Return 202 with exactly `run_id` and `status` (`queued`). |
+| P117 S8c no-run status | S8c-1 | Decided (human, 2026-12-05) | With no run, return status `none`, null run_id/stage/timestamps/error fields/commit_sha, and empty warnings. |
+| P118 S8c results pagination | S8c-2 | Decided (human, 2026-12-05) | `limit` is 1-100 (default 50); `offset` is >=0. Reject out-of-range values with 422; never clamp. |
+| P119 S8c status commit SHA | S8c-1 | Decided (human, 2026-12-05) | Include nullable `commit_sha` in the status response. |
+| P120 S8c implementation split | S8c-1/S8c-2 | Decided (human, 2026-12-05) | S8c-1 implements task 2.3 only. S8c-2 implements task 2.31 and `get_owned_file`/`get_owned_finding` in a separate prompt. |
+| P121 S8c finding response | S8c-2 | Decided (human, 2026-12-05) | Findings items do not include `file_id`. |
+| P122 S8c response handoff | S8c-1 | Decided (human, 2026-12-05) | Build and validate the full 202 body before `background_tasks.add_task()`, which is the last fallible statement before return. On scheduling failure, call `fail_queued_run()` and release the slot in `finally`; after successful scheduling, the runner owns the slot. Record the post-handoff response-path risk in Watch 16; stale-run handling is deferred to Phase 7 under Watch 15. |
+| P123 S8c files-run visibility | S8c-2 | Decided (human, 2026-12-05) | The files endpoint returns rows only from the latest completed run; never expose rows from a running run. |
+| P124 S8c analyze Origin check | S8c-1 | Decided (human, 2026-12-05) | Follow the existing exact-Origin auth-route pattern. For POST, check Origin before analysis database writes and before acquiring capacity. |
+| P125 S8c Origin write boundary | S8c-1 | Decided (human, 2026-12-05) | "Before any DB write" means before analysis-run writes. Existing authentication/session cleanup may commit before Origin validation under the fixed authenticate -> authorize -> Origin order; do not change auth behavior in S8c-1. |
 | S8 metrics input | S8 | Decided (human, 2026-11-29) | Pass raw bytes to `extract_metrics`. P19 `decode_source_bytes` uses `utf-8-sig` and strips a BOM; metrics uses UTF-8 with replacement for line counting and preserves the BOM. Do not pass decoded text to metrics. |
 | Q1 run creation time | S2 | Decided (human, 2026-11-08) | analysis_runs.created_at is timestamptz NOT NULL DEFAULT now(). |
 | Q2 commit SHA type | S2 | Decided (human, 2026-11-08) | commit_sha is nullable String(64). |
@@ -327,7 +339,9 @@ Later decisions (aggregation rule, risk thresholds, ML targets, graph layout, Op
 | Watch 12 | Secret and unsafe-pattern precision has not been measured on real repositories. | Measure false positives and false negatives during S9; revisit in Phase 7. | Open |
 | Watch 13 | Every usable file is parsed in three separate analysis passes: metrics, duplicate scanning, and security; discovery also reads each candidate once but retains no bytes. | At Watch 6's stress-corpus rate (16.640-19.553 seconds per 10 parses of about 1 MiB), 50 MiB in metrics + the duplicate scanner's 8 MiB cap + 50 MiB in security is about 180-211 seconds of parse-and-walk equivalent, before file I/O and additional metric/scanner work. The 1,000-file overhead is unmeasured, so this is not a runtime guarantee. S9 must measure a near-limit run against the 5-minute deadline; consider sharing one parse in Phase 7 if needed. Source bytes are held one file at a time. | Open |
 | Watch 14 | Clone's post-clone tree-size and supported-file traversals do not receive the pipeline deadline callback. | The pipeline checks immediately after clone; a slow traversal could exceed the 5-minute deadline before detection. Measure in S9. P40 says not to change `clone.py` for the exclusion callback, so seek human approval before altering clone traversal for deadlines. | Open |
-| Watch 15 | A dead analysis thread can leave its run in `running`, blocking that repository until process restart and startup reconciliation. | Consider stale-run handling in S8c or Phase 7; do not infer a lease or timeout policy here. | Open |
+| Watch 15 | A dead analysis thread can leave its run in `running`, blocking that repository until process restart and startup reconciliation. | Handle stale-run recovery in Phase 7; no lease, timeout, or Phase 2 auto-heal is added. | Open |
+| Watch 16 | FastAPI `BackgroundTasks` starts only after the response is sent. If the response path fails after handoff, the queued run and capacity slot may remain held until restart. | Address with Watch 15 stale-run handling in Phase 7; do not add a Phase 2 recovery policy. | Open |
+| Watch 17 | With FastAPI 0.143.0 / Starlette 1.7.0, the request-scoped `get_db` session stays open until the background task ends. Each analysis may therefore hold one extra pooled connection idle in a transaction for its duration (up to `ANALYSIS_TIMEOUT_SECONDS`). | Harmless at `MAX_CONCURRENT_ANALYSES=2`; consider a short dedicated session or function-scoped dependency for the analyze route in Phase 7. | Open |
 
 ---
 
@@ -370,6 +384,8 @@ Newest first. One entry per session. Keep entries short.
 
 | Date | Session summary | Tasks touched | Open questions raised |
 |---|---|---|---|
+| 2026-12-06 | Fixed S8c-1 route-test transaction isolation by committing the request-scoped `get_db` savepoint before closing; added positive controls for rejected analyze requests. Human PostgreSQL run had 607 passed and 3 failures from the shared-connection savepoint rollback; tests were not rerun here. Ruff check passed; all four S8c-1 files and the backend format checks passed. Recorded Watch 17 (FastAPI 0.143.0 / Starlette 1.7.0 dependency lifetime). | S8c-1 test fix; 2.3 | Human PostgreSQL rerun, review, commit, and CI. |
+| 2026-12-05 | Human confirmed S8b-3b is committed with CI green. Implemented approved S8c-1 only: analysis start/status routes, response schemas, lazy injectable providers, router registration, and PostgreSQL-backed route tests. Ruff passed; tests not run by the builder. No environment file opened and no pytest/settings/app-import command run. Recorded P115-P125 and Watch 16; Architecture section 40 endpoint-list mismatch reported and docs correction deferred by human. | S8c-1; 2.3; P115-P125 | Human test run/review, commit, and CI; then S8c-2 planning. |
 | 2026-12-03 | Implemented approved S8b-3b: added frozen injectable analysis dependencies, lazy production wiring with token confined to the precheck closure, synchronous execution with CAS/finalize/retention handling, and local-Git/PostgreSQL-fixture tests for persistence, cleanup, retention, failure, conflicts, and safe logs. Ruff lint and format passed. Tests were not run under the explicit instruction; no `.env` read or test/import/settings command. Human confirmed S8b-3a committed with CI green; selected `API_TOKEN = "[REDACTED]"` because the unchanged scanner derives the masked excerpt from the sensitive identifier. | S8b-3b; P111-P114 | Human test run/review, commit, and CI; then S8c planning. |
 | 2026-12-03 | Implemented approved S8b-3a only: added six validated settings, capacity guard, queued-run failure helpers, and pipeline option mapping; added settings, concurrency, options, and PostgreSQL-fixture tests. Ruff lint and format passed. Tests were not run per instruction; no `.env` read or app-config/settings/import command was run. Verified installed psycopg diagnostics from its source: `Diagnostic.sqlstate` and `Diagnostic.constraint_name`. Human confirmed S8b-2 committed with CI green and approved P105-P110. | S8b-3a; P105-P110 | Human test run/review, commit, and CI; S8b-3b remains a separate prompt. |
 | 2026-12-02 | Implemented S8b-2 retention under P92/P99/P104: added repository-row-locked pruning, separate limits of 10 completed and 1 failed run, exception-class-only logging, and focused PostgreSQL-fixture tests. Ruff check and format check passed; PostgreSQL tests were not run under the explicit restriction. Confirmed file and finding deletion cascades and no other schema references to analysis_runs. Updated S8b-1 status to committed with CI green. | 2.33; S8b-2 | Human PostgreSQL test run/review, commit, and CI. |
