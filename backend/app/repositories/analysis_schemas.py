@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 AnalysisStatus = Literal["none", "queued", "running", "completed", "failed"]
 
@@ -26,3 +26,48 @@ class AnalysisStatusResponse(BaseModel):
     started_at: datetime | None
     completed_at: datetime | None
     commit_sha: str | None
+
+
+class FileResultResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+    id: int
+    path: str
+    language: str
+    file_kind: str
+    loc: int
+    functions: int
+    classes: int
+    imports: int
+    complexity: int | None
+    coverage: float | None
+
+
+class FindingResultResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+    id: int
+    type: str
+    severity: str
+    line: int | None
+    message: str
+    measured_value: int | None
+    threshold: int | None
+
+
+class FileResultsPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[FileResultResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class FindingResultsPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[FindingResultResponse]
+    total: int
+    limit: int
+    offset: int

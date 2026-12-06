@@ -18,6 +18,7 @@ from app.database.run_lifecycle import reconcile_interrupted_runs
 from app.github.workspace import prepare_temp_root, sweep_orphaned_runs
 from app.logging import configure_logging
 from app.repositories.analysis_routes import router as analysis_router
+from app.repositories.results_routes import router as results_router
 from app.repositories.routes import router as repositories_router
 
 configure_logging()
@@ -47,6 +48,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(repositories_router)
 app.include_router(analysis_router)
+app.include_router(results_router)
 
 
 @app.get("/health", tags=["ops"])
