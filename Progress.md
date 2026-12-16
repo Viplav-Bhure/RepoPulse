@@ -4,8 +4,8 @@
 
 | | |
 | --- | --- |
-| **Last updated** | 2026-12-06 |
-| **Updated by** | AI builder (S8c-2 implementation; S8c-1 committed and CI green) |
+| **Last updated** | 2026-12-11 |
+| **Updated by** | AI builder (Phase 2 S9 exit close-out) |
 | **Placement** | Repository root, next to `AGENTS.md` |
 
 ---
@@ -14,11 +14,11 @@
 
 | | |
 | --- | --- |
-| **Overall status** | Phase 2 in progress (S6-S7 committed with CI green; S8a implemented; S8b-1, S8b-2, S8b-3a, S8b-3b, and S8c-1 committed with CI green; S8c-2 implemented locally) |
+| **Overall status** | Phase 2 Done; human-approved Phase 2 exit as of 2026-12-11 |
 | **Current phase** | Phase 2 - Analysis Core |
-| **Next task** | Human tests, review, commit, and CI for S8c-2; then S9 planning |
-| **Blocked?** | No - S8c-2 is implemented locally; tests await human run |
-| **Last human approval** | 2026-12-06, S8c-2 scope and P126 decision |
+| **Next task** | Phase 3 planning (PLAN ONLY) |
+| **Blocked?** | No |
+| **Last human approval** | 2026-12-11, P127 Phase 2 exit approval |
 
 ---
 
@@ -31,7 +31,7 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 | --- | --- | --- | --- | --- | --- |
 | 0 | Foundations (includes **Gate G0**: ML feasibility) | Done | 2026-10-10 | 2026-10-18 | - |
 | 1 | Identity and Repositories | Done | 2026-10-19 | 2026-11-07 | `v0.1` |
-| 2 | Analysis Core | In progress | 2026-11-07 | - | `v0.2` |
+| 2 | Analysis Core | Done | 2026-11-07 | 2026-12-11 | `v0.2` pending (human runs tag after CI) |
 | 3 | Repository Context | Not started | - | - | `v0.3` |
 | 4 | ML | Not started | - | - | `v0.4` |
 | 5 | AI Explanation | Not started | - | - | `v0.5` |
@@ -46,11 +46,11 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 
 | | |
 | --- | --- |
-| **Task ID** | S8c-2 implementation (2.31, file and finding results routes) |
-| **Title** | Analysis results APIs and file/finding authorization |
-| **Status** | Implemented locally; Ruff passed; PostgreSQL tests await human run |
-| **Plan** | Added paginated file/finding results routes, strict response schemas, file/finding ownership dependencies, and route/dependency tests. S8c-1 is committed with CI green (human-confirmed). |
-| **Notes / problems** | Files are ordered with PostgreSQL `COLLATE "C"` so ASCII case, slash, and underscore ordering matches Python sorting. Architecture section 40 still lists extra GET routes; docs remain frozen until Phase 2 close-out. No model or migration changes were needed. |
+| **Task ID** | S9 Phase 2 close-out |
+| **Title** | Real exit run, interruption check, log scan, and documentation close-out |
+| **Status** | Complete; approved by the human 2026-12-11 |
+| **Plan** | Human-verified the real-repository exit run, restart/kill recovery, temporary-clone cleanup, log redaction, and CI evidence. Reconciled the approved Phase 2 documentation items. |
+| **Notes / problems** | Repository with only unsupported files and oversized/corrupt repositories were not run live; automated tests cover those exit checks. |
 
 ### Phase 2 approved stage map
 
@@ -85,6 +85,7 @@ Record each finished task by **ID only** (the task text lives in `Phases.md`; do
 
 | Task ID | Date | PR / commit | Tests run and result | Notes |
 |---|---|---|---|---|
+| S9 Phase 2 exit | 2026-12-11 | no code commit; documentation close-out | Human-verified Docker Compose exit run and suite evidence: latest full backend suite with PostgreSQL 636 passed / 15 skipped (all skips Windows-only); ML 53 passed; CI 4 jobs green on latest main commit. | Real run on `https://github.com/Viplav-Bhure/SupplySense`: run 2 completed, stage cleanup, no warnings, commit_sha recorded, started 18:31:16.049Z and completed 18:31:19.318Z (3.3 s). 8 source files / 1,955 LOC: app.py 801, inventory/calculator.py 161, models/bayesian_risk.py 137, models/lstm_forecaster.py 175, models/vae_anomaly.py 144, utils/preprocessing.py 206, utils/ui.py 156, utils/uploads.py 175; 0 test files. app.py: 7 findings (large_file LOW 801 vs 500; high_complexity MEDIUM at line 233 complexity 24 and line 634 complexity 29; long_function LOW at lines 315/474/549, LOC 60/62/57, and MEDIUM at line 634 LOC 126). utils/uploads.py: 1 finding for file complexity 12 vs 10. The other six files had 0 findings. File complexity was confirmed as maximum function complexity (P1). No masked_excerpt appeared in any response. `/tmp/repopulse-clones` was empty after the run and after a backend restart. Kill test killed the backend during a run with `docker compose kill`; after restart run 4 was failed at stage cloning, error_code interrupted, message "Analysis was interrupted. Please run it again.", with no run stuck in running. Log scan across two days found 0 occurrences of GITHUB_PUBLIC_API_TOKEN, GITHUB_CLIENT_SECRET, and SESSION_SECRET and 0 token-looking strings in backend logs. Live unsupported-only, oversized, and corrupt repositories were not run; automated tests cover those messages. |
 | 2.21-2.24 | 2026-11-30 | `d6cf0c1`; committed, CI green | Focused `test_static_rules.py`: 34 passed; Ruff check and format passed; Pylance syntax checks passed for both changed Python files. Clean subprocess import-safety and PYTHONHASHSEED 1/2 determinism tests passed. Human verification: full backend with PostgreSQL 427 passed/15 skipped; Linux container static_rules+metrics 65 passed; ML 53 passed; JM1 hash unchanged. | Added pure threshold rules and bounded incremental duplicate scanning. Correction: the earlier 500,000-token 75.396-second/124.09-MiB-peak (19.24-MiB-current) measurement used tracemalloc and is not representative. Human uninstrumented timings: 500,000 unique tokens/5 files, 6.7 seconds/0 findings/no truncation; one periodic 90,000-token file, 0.6 seconds/882 findings; five identical unique 90,000-token files, 3.6 seconds/450,000 tokens/5 findings; five identical periodic files, 3.0 seconds/886 findings; five identical 4,000-function files, 3.0 seconds/420,000 tokens/5 findings. Tracemalloc on the 450,000-token case: 53.0-MiB peak and 54.9 seconds due to tracing. The earlier in-memory project scan parsed 48 files/38,732 tokens in 0.413 seconds and found 2 duplicates. No `.env` read. |
 | 2.25-2.28 | 2026-12-02 | `06d2036`; committed, CI green (human-confirmed) | Focused security tests: 45 passed; Ruff clean; fresh-subprocess import-safety and PYTHONHASHSEED 1/2 tests passed. Human verification: full backend with PostgreSQL 472 passed/15 skipped; Linux security tests 45 passed; ML 53 passed; JM1 hash unchanged; independent 80-file leak check: 24 findings (23 LOW in backend/tests, 1 HIGH in ml/fixtures/g0/api_key_assignment), 0 value leaks. | Stateful `SecurityScanner` parses once; masked excerpt is `name = "[REDACTED]"`; unsafe excerpts are NULL. Recorded P70-P79, Watch 12, and doc item 18. No `.env` read. |
 | 2.29, 2.6, 2.32 | 2026-12-02 | awaiting human review, commit, and CI | `pytest --noconftest -p no:cacheprovider tests\test_pipeline.py -q`: 37 passed; Ruff check and format passed; fresh subprocess confirmed importing `app.analyzer.pipeline` does not load `app.config`; E2E used local Git fixtures only. | S8a pipeline and cooperative pass deadlines; a deadline at successful persist return does not change success; discovery warnings stay unchanged; no DB, settings, routes, or design documents touched. No `.env` read. |
@@ -306,6 +307,7 @@ The full schedule is in `Phases.md` section 3. The AI must **ask** for each deci
 | P124 S8c analyze Origin check | S8c-1 | Decided (human, 2026-12-05) | Follow the existing exact-Origin auth-route pattern. For POST, check Origin before analysis database writes and before acquiring capacity. |
 | P125 S8c Origin write boundary | S8c-1 | Decided (human, 2026-12-05) | "Before any DB write" means before analysis-run writes. Existing authentication/session cleanup may commit before Origin validation under the fixed authenticate -> authorize -> Origin order; do not change auth behavior in S8c-1. |
 | P126 S8c findings-run visibility | S8c-2 | Decided (human, 2026-12-06) | `get_owned_file` and `get_owned_finding` enforce ownership only, returning the same 404 for missing and non-owned resources. The findings route serves files from any completed run; a file under a queued, running, or failed run returns the same 404 as a missing or non-owned file. |
+| P127 Phase 2 exit approval | Phase 2 | Decided (human, 2026-12-11) | Phase 2 exit approved by the human 2026-12-11. |
 | S8 metrics input | S8 | Decided (human, 2026-11-29) | Pass raw bytes to `extract_metrics`. P19 `decode_source_bytes` uses `utf-8-sig` and strips a BOM; metrics uses UTF-8 with replacement for line counting and preserves the BOM. Do not pass decoded text to metrics. |
 | Q1 run creation time | S2 | Decided (human, 2026-11-08) | analysis_runs.created_at is timestamptz NOT NULL DEFAULT now(). |
 | Q2 commit SHA type | S2 | Decided (human, 2026-11-08) | commit_sha is nullable String(64). |
@@ -338,13 +340,14 @@ Later decisions (aggregation rule, risk thresholds, ML targets, graph layout, Op
 | Watch 8 | Tree-sitter parsing is in-process for Phase 2, so a native crash can terminate the API process. | Phase 7: assess subprocess parse isolation and container restart policy. Phase 2 evidence: callback-path parse crashed natively (0xC0000005) on Windows with tree-sitter 0.25.2; cause unknown; path not used. | Open |
 | Watch 9 | `features_for_unit` reparses the entire source once per unit, which may be slow on large files. | ML tooling only; consider reducing repeated parse work in a later optimization. | Follow-up |
 | Watch 10 | Legacy `find_units` still duplicates unit-boundary rules. | ML tooling only; `ml/tests/test_wrapper_equivalence.py` guards legacy and canonical boundaries. | Follow-up |
-| Watch 11 | Duplicate-scan cost and caps have not been tested on real repositories. | Measure during S9 and revisit the limits/performance in Phase 7. Correction: the earlier 500,000-token 75.396-second/124.09-MiB-peak (19.24-MiB-current) figures were measured under tracemalloc and are not representative. Human timings without tracemalloc: 500,000 unique tokens/5 files, 6.7 seconds/0 findings/no truncation; one periodic 90,000-token file, 0.6 seconds/882 findings; five identical unique 90,000-token files, 3.6 seconds/450,000 tokens/5 findings; five identical periodic files, 3.0 seconds/886 findings; five identical 4,000-function files, 3.0 seconds/420,000 tokens/5 findings. Tracemalloc on the 450,000-token case: 53.0-MiB peak/54.9 seconds due to tracing. Earlier in-memory project scan: 48 files/38,732 tokens, 0.413 seconds, 2 findings, no truncation. | Open |
-| Watch 12 | Secret and unsafe-pattern precision has not been measured on real repositories. | Measure false positives and false negatives during S9; revisit in Phase 7. | Open |
+| Watch 11 | Duplicate-scan cost and caps have not been tested on enough real repositories. | S9 real run: one small public repository (SupplySense), 8 source files, 1,955 LOC, completed in 3.3 s, with no duplicate finding observed. Synthetic and earlier in-memory measurements remain useful, but false confidence is not inferred from one repository. Correction: the earlier 500,000-token 75.396-second/124.09-MiB-peak (19.24-MiB-current) figures were measured under tracemalloc and are not representative. Human timings without tracemalloc: 500,000 unique tokens/5 files, 6.7 seconds/0 findings/no truncation; one periodic 90,000-token file, 0.6 seconds/882 findings; five identical unique 90,000-token files, 3.6 seconds/450,000 tokens/5 findings; five identical periodic files, 3.0 seconds/886 findings; five identical 4,000-function files, 3.0 seconds/420,000 tokens/5 findings. Tracemalloc on the 450,000-token case: 53.0-MiB peak/54.9 seconds due to tracing. Earlier in-memory project scan: 48 files/38,732 tokens, 0.413 seconds, 2 findings, no truncation. Revisit the limits/performance in Phase 7. | Open |
+| Watch 12 | Secret and unsafe-pattern precision has not been measured on enough real repositories. | S9 real run: one small public repository (SupplySense), 8 source files, 1,955 LOC, with no secret or unsafe-pattern finding observed and no masked_excerpt in responses. False-positive and false-negative rates remain unmeasured; revisit in Phase 7. | Open |
 | Watch 13 | Every usable file is parsed in three separate analysis passes: metrics, duplicate scanning, and security; discovery also reads each candidate once but retains no bytes. | At Watch 6's stress-corpus rate (16.640-19.553 seconds per 10 parses of about 1 MiB), 50 MiB in metrics + the duplicate scanner's 8 MiB cap + 50 MiB in security is about 180-211 seconds of parse-and-walk equivalent, before file I/O and additional metric/scanner work. The 1,000-file overhead is unmeasured, so this is not a runtime guarantee. S9 must measure a near-limit run against the 5-minute deadline; consider sharing one parse in Phase 7 if needed. Source bytes are held one file at a time. | Open |
 | Watch 14 | Clone's post-clone tree-size and supported-file traversals do not receive the pipeline deadline callback. | The pipeline checks immediately after clone; a slow traversal could exceed the 5-minute deadline before detection. Measure in S9. P40 says not to change `clone.py` for the exclusion callback, so seek human approval before altering clone traversal for deadlines. | Open |
 | Watch 15 | A dead analysis thread can leave its run in `running`, blocking that repository until process restart and startup reconciliation. | Handle stale-run recovery in Phase 7; no lease, timeout, or Phase 2 auto-heal is added. | Open |
 | Watch 16 | FastAPI `BackgroundTasks` starts only after the response is sent. If the response path fails after handoff, the queued run and capacity slot may remain held until restart. | Address with Watch 15 stale-run handling in Phase 7; do not add a Phase 2 recovery policy. | Open |
 | Watch 17 | With FastAPI 0.143.0 / Starlette 1.7.0, the request-scoped `get_db` session stays open until the background task ends. Each analysis may therefore hold one extra pooled connection idle in a transaction for its duration (up to `ANALYSIS_TIMEOUT_SECONDS`). | Harmless at `MAX_CONCURRENT_ANALYSES=2`; consider a short dedicated session or function-scoped dependency for the analyze route in Phase 7. | Open |
+| Watch 18 | The repository list is refreshed only at sign-in; there is no HTTP repository-refresh route. | A repository created after sign-in appears after the next sign-in. Add a refresh action in the Phase 6 UI. | Open |
 
 ---
 
@@ -361,23 +364,23 @@ Later decisions (aggregation rule, risk thresholds, ML targets, graph layout, Op
 **Known minor items (non-blocking, not yet applied):**
 
 1. `Phases.md` (4.16, 4.18, exit criteria) report one combined **Not scored** count; splitting it into "no code to score" and "ML unavailable" is optional.
-2. `Phases.md` section 2.1 describes a pull-request workflow marked [Proposed]; `AGENTS.md` section 9.1 now says the human commits directly to `main`. Update `Phases.md` section 2.1 when convenient.
-3. `Phases.md` 2.18 says "branch count"; this is stale because the approved G0 schema omits `branchCount`. P9/G0 governs; reconcile in an approved documentation update.
-4. `Phases.md` 2.1 does not list `file_kind`, the `warnings` field, or the masked excerpt retained for secret findings.
-5. `Phases.md` section 3 lists test-file handling and failed-run retention as both open and decided.
-6. `Phases.md` 2.31 should specify that files read only the latest completed run and findings are visible for completed runs only (P126). `Architecture.md` section 40 also lists extra GET routes; reconcile it at Phase 2 close-out with P89.
-7. `Architecture.md` 27.2 uses `current_stage`, omits `error_code`, `warnings`, `file_kind`, and `masked_excerpt`, and marks failed-run retention open despite the decision in this file. Update it during close-out.
-8. `Architecture.md` 28 lists `completed` as a stage; remove it during close-out and use the 13 decided stages.
-9. `Phases.md` 2.8 says `TEMP_CLONE_DIR/<run_id>`, while `Architecture.md` 35 shows `<run_dir>/repository`; P12 selects the nested checkout. Reconcile the text later.
-10. `Phases.md` 2.12 marks the source-file size cap [Open], while Progress 5.2 P2 and P41 decide 1 MiB; correct the stale marker during an approved documentation update.
-11. `Architecture.md` 35 uses `/tmp/repopulse`; the decided default is `<system temp>/repopulse-clones`.
-12. `Phases.md` 2.9 does not specify the separate precheck, during-clone, and post-clone size bases; P16 records them.
-13. `Architecture.md` 10.3 generically excludes "generated files"; S4 P39 says to analyze .d.ts and *_pb2.py and add no generated-file exclusions. Clarify the generic rule during an approved documentation update.
-14. `Phases.md` 2.19 case/switch wording needs reconciliation with G0/P51: Python unguarded wildcard `case _:` is a default; JS/TS `switch_default` is not counted. Update only in an approved documentation update.
+2. `Phases.md` section 2.1 describes a pull-request workflow marked [Proposed]; `AGENTS.md` section 9.1 now says the human commits directly to `main`. APPLIED 2026-12-11 in `Phases.md` against `AGENTS.md` section 9.1.
+3. `Phases.md` 2.18 says "branch count"; this is stale because the approved G0 schema omits `branchCount`. P9/G0 governs. APPLIED 2026-12-11 in `Phases.md` against P9.
+4. `Phases.md` 2.1 does not list `file_kind`, the `warnings` field, or the masked excerpt retained for secret findings. APPLIED 2026-12-11 in `Phases.md` against P5 and P36.
+5. `Phases.md` section 3 lists test-file handling and failed-run retention as both open and decided. APPLIED 2026-12-11 in `Phases.md` against P36 and P92/P99/P104.
+6. `Phases.md` 2.31 should specify that files read only the latest completed run and findings are visible for completed runs only (P126). `Architecture.md` section 40 also lists extra GET routes; reconcile it at Phase 2 close-out with P89. APPLIED 2026-12-11 in `Phases.md` and `Architecture.md` against P123/P126/P89.
+7. `Architecture.md` 27.2 uses `current_stage`, omits `error_code`, `warnings`, `file_kind`, and `masked_excerpt`, and marks failed-run retention open despite the decision in this file. APPLIED 2026-12-11 in `Architecture.md` against P10/P11/P5/P36/P92/P99/P104.
+8. `Architecture.md` 28 lists `completed` as a stage; remove it during close-out and use the 13 decided stages. APPLIED 2026-12-11 in `Architecture.md` against P11.
+9. `Phases.md` 2.8 says `TEMP_CLONE_DIR/<run_id>`, while `Architecture.md` 35 shows `<run_dir>/repository`; P12 selects the nested checkout. APPLIED 2026-12-11 in `Phases.md` against P12.
+10. `Phases.md` 2.12 marks the source-file size cap [Open], while Progress 5.2 P2 and P41 decide 1 MiB. APPLIED 2026-12-11 in `Phases.md` against P2/P41.
+11. `Architecture.md` 35 uses `/tmp/repopulse`; the decided default is `<system temp>/repopulse-clones`. APPLIED 2026-12-11 in `Architecture.md` against P26/P31.
+12. `Phases.md` 2.9 does not specify the separate precheck, during-clone, and post-clone size bases; P16 records them. APPLIED 2026-12-11 in `Phases.md` against P16.
+13. `Architecture.md` 10.3 generically excludes "generated files"; S4 P39 says to analyze .d.ts and *_pb2.py and add no generated-file exclusions. APPLIED 2026-12-11 in `Architecture.md` against P39/P42.
+14. `Phases.md` 2.19 case/switch wording needs reconciliation with G0/P51: Python unguarded wildcard `case _:` is a default; JS/TS `switch_default` is not counted. APPLIED 2026-12-11 in `Phases.md` against P51.
 15. `ml/README.md` 0.9.4 and the legacy extractor disagree on Python's unguarded wildcard default: the extractor's `pattern` lookup returns None and counts it. S5b must fix the extractor and report whether any 0.9.9 aggregates or G0 fixture output changes.
 16. C1 adds ML tests to CI. Review the broad CI descriptions in `AGENTS.md` and the phase/architecture documents at close-out; ask for approval before editing. The inspected text does not clearly enumerate the four jobs or mention the new ML test step.
-17. `PRD.md` FR-STAT-1 includes "unused/poorly structured code", but Phase 2 has no task for suspicious-pattern or unused-code checks. Keep these out of S6; reconcile scope or phase placement only in an approved documentation update.
-18. `Phases.md` 2.27 says to store "only the file, line, finding type, and a masked excerpt", omitting severity and message required by the finding contract. Clarify at close-out; do not edit the document before approval.
+17. `PRD.md` FR-STAT-1 includes "unused/poorly structured code", but Phase 2 has no task for suspicious-pattern or unused-code checks. Keep these out of S6; this is a candidate for a later phase decision and was not applied in this close-out.
+18. `Phases.md` 2.27 says to store "only the file, line, finding type, and a masked excerpt", omitting severity and message required by the finding contract. APPLIED 2026-12-11 in `Phases.md` against P5/P126.
 
 ---
 
@@ -387,6 +390,7 @@ Newest first. One entry per session. Keep entries short.
 
 | Date | Session summary | Tasks touched | Open questions raised |
 |---|---|---|---|
+| 2026-12-11 | Human approved the Phase 2 exit; S9 evidence was recorded: SupplySense run 2 completed in 3.3 s with 8 source files and 1,955 LOC, no warnings or masked excerpts, cleanup was empty after run and restart, the kill/restart test recovered run 4 with interrupted, and two-day log scan found no secret/token values. Full PostgreSQL backend 636 passed/15 Windows-only skipped, ML 53 passed, and CI was 4 jobs green. Live unsupported-only, oversized, and corrupt runs were not performed; automated tests cover them. Applied approved documentation reconciliations in `Phases.md`, `Architecture.md`, `Progress.md`, and `README.md`. | S9; P127; 2.1-2.33; 5 exit criteria | None |
 | 2026-12-06 | Implemented approved S8c-2: results routes, strict response schemas, ownership dependencies, and PostgreSQL route/dependency tests. Used `COLLATE "C"` for stable file path ordering. Ruff check and all formatting checks passed; PostgreSQL tests were not run. Updated P126 and the Phase 2.31 documentation item. | S8c-2; 2.31; P126 | Human PostgreSQL test run, review, commit, and CI. |
 | 2026-12-06 | Fixed S8c-1 route-test transaction isolation by committing the request-scoped `get_db` savepoint before closing; added positive controls for rejected analyze requests. Human PostgreSQL run had 607 passed and 3 failures from the shared-connection savepoint rollback; tests were not rerun here. Ruff check passed; all four S8c-1 files and the backend format checks passed. Recorded Watch 17 (FastAPI 0.143.0 / Starlette 1.7.0 dependency lifetime). | S8c-1 test fix; 2.3 | Human PostgreSQL rerun, review, commit, and CI. |
 | 2026-12-05 | Human confirmed S8b-3b is committed with CI green. Implemented approved S8c-1 only: analysis start/status routes, response schemas, lazy injectable providers, router registration, and PostgreSQL-backed route tests. Ruff passed; tests not run by the builder. No environment file opened and no pytest/settings/app-import command run. Recorded P115-P125 and Watch 16; Architecture section 40 endpoint-list mismatch reported and docs correction deferred by human. | S8c-1; 2.3; P115-P125 | Human test run/review, commit, and CI; then S8c-2 planning. |

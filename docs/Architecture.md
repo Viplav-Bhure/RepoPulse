@@ -505,9 +505,10 @@ node_modules/
 .git objects not needed by analysis
 binary files
 build output
-generated files
 large generated assets
 ```
+
+Do not add generated-file exclusions. `.d.ts` and `*_pb2.py` files are analyzed.
 
 Do not recurse into Git submodules in v1.
 
@@ -1356,16 +1357,19 @@ analysis_runs
 - repository_id
 - commit_sha
 - status
-- current_stage
+- stage
+- error_code
+- error_message
+- warnings (JSONB)
 - started_at
 - completed_at
-- error_message
 
 files
 - id
 - analysis_id
 - path
 - language
+- file_kind (`source` | `test`)
 - loc
 - functions
 - classes
@@ -1382,6 +1386,7 @@ findings
 - message
 - measured_value
 - threshold
+- masked_excerpt (nullable)
 
 predictions
 - id
@@ -1406,9 +1411,9 @@ sessions (if server-side session storage is chosen)
 
 The exact final schema and indexes are **[Open]** until implementation.
 
-### Retention [Decided policy; details Proposed]
+### Retention [Decided policy]
 
-The latest 10 completed analysis runs per repository are kept. After a run completes, older completed runs are deleted together with their dependent rows (files, findings, predictions, dependency edges, Git stats, explanations), using cascading foreign keys or one transactional delete. Failed runs do not count toward the 10; their retention is **[Open]** (proposal: keep only the most recent failed run per repository).
+The latest 10 completed analysis runs per repository are kept. After a run completes, older completed runs are deleted together with their dependent rows (files, findings, predictions, dependency edges, Git stats, explanations), using cascading foreign keys or one transactional delete. Failed runs do not count toward the 10; keep only the most recent failed run per repository.
 
 ---
 
@@ -1444,7 +1449,6 @@ ml
 risk
 persisting
 cleanup
-completed
 ```
 
 Example API response:
@@ -1553,10 +1557,10 @@ GET   /repositories
 POST  /repositories/{id}/analyze
 
 GET   /repositories/{id}/analysis
-GET   /repositories/{id}/analysis/{run_id}
+GET   /repositories/{id}/analysis/{run_id} (not implemented in Phase 2; P89)
 GET   /repositories/{id}/files
 
-GET   /files/{id}
+GET   /files/{id} (not implemented in Phase 2; P89)
 GET   /files/{id}/findings
 
 POST  /findings/{id}/explain
@@ -1567,6 +1571,8 @@ GET   /repositories/{id}/history
 ```
 
 Every repository-scoped route must enforce ownership.
+
+**Phase 2 implementation note [P89]:** Phase 2 implements only `POST /repositories/{id}/analyze`, `GET /repositories/{id}/analysis`, `GET /repositories/{id}/files`, and `GET /files/{id}/findings`. The run-id route `GET /repositories/{id}/analysis/{run_id}` and the file-detail route `GET /files/{id}` are not implemented.
 
 ---
 
@@ -2026,8 +2032,14 @@ NEXT_PUBLIC_API_BASE_URL=     # Frontend API base URL; read by frontend/lib/api.
 MAX_REPO_SIZE_MB=50
 MAX_SOURCE_FILES=1000
 ANALYSIS_TIMEOUT_SECONDS=300
-
-TEMP_CLONE_DIR=
+MAX_CONCURRENT_ANALYSES=2
+CLONE_TIMEOUT_SECONDS=120
+STATIC_COMPLEXITY_THRESHOLD=10
+STATIC_FUNCTION_LOC_THRESHOLD=50
+STATIC_FILE_LOC_THRESHOLD=500
+STATIC_IMPORTS_THRESHOLD=20
+MAX_SOURCE_FILE_SIZE_BYTES=1048576
+TEMP_CLONE_DIR=                 # Optional absolute path; default is <system temp>/repopulse-clones
 ```
 
 Rules:
@@ -2037,6 +2049,11 @@ Rules:
 - Secrets exist only on the backend.
 - Production secrets are supplied through the deployment platform.
 - `GITHUB_PUBLIC_API_TOKEN` **[Proposed]** is a backend-owned credential with no user scopes, used only for public-data GitHub calls. It is not a per-user token.
+- `MAX_CONCURRENT_ANALYSES` defaults to 2 and must be a positive integer.
+- `CLONE_TIMEOUT_SECONDS` defaults to 120 and must be a positive integer.
+- Static thresholds default as follows: `STATIC_COMPLEXITY_THRESHOLD=10`, `STATIC_FUNCTION_LOC_THRESHOLD=50`, `STATIC_FILE_LOC_THRESHOLD=500`, and `STATIC_IMPORTS_THRESHOLD=20`. Each must be a nonnegative integer.
+- `MAX_SOURCE_FILE_SIZE_BYTES` defaults to 1,048,576 and must be an integer from 1 through 16,777,216.
+- `TEMP_CLONE_DIR` is optional and defaults to `<system temp>/repopulse-clones`. An explicit value must be an absolute path.
 
 ---
 

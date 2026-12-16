@@ -68,7 +68,7 @@ Tag the repository at the end of each phase (`v0.1` after Phase 1, … `v1.0` af
 All items in this section are **[Proposed]** unless noted.
 
 ### 2.1 Git workflow
-- Short-lived branches per task (`feat/2.4-file-discovery`), merged into `main` through pull requests, **even though you work solo** — PRs give CI a place to run and give you a reviewable history.
+- Work directly on `main`; branches and pull requests are optional and used only if the human asks.
 - `main` must always pass CI.
 - Commit messages describe the *why*; reference the task ID.
 
@@ -112,8 +112,6 @@ Deadlines below are the latest phase boundary by which the decision must be made
 
 | Decision | Settle by | Why then |
 |---|---|---|
-| Test-file handling in default summaries and ML | Phase 2 (summaries), Phase 4 (ML) | Keeps test code from distorting dashboards |
-| Failed-run retention | Phase 2 | Completes the retention policy |
 | Function-to-file aggregation rule | Phase 4, before final evaluation | Determines the stored file score |
 | Coverage report precedence | Phase 3 | Needed if multiple supported reports exist |
 | Risk-label thresholds | Phase 4 | Chosen from validation behavior |
@@ -297,59 +295,59 @@ Phase 1 complete; Gate G0 decisions available (metric definitions, method, unit-
 ## Tasks
 
 ### A. Data model and run lifecycle
-- [ ] **2.1** Migrations for `analysis_runs` (`repository_id`, `commit_sha`, `status`, `stage`, `error_code`, `error_message`, `started_at`, `completed_at`), `files` (`analysis_id`, `path`, `language`, `loc`, `complexity`, `coverage` nullable, plus counts for functions/classes/imports), `findings` (`file_id`, `type`, `severity`, `line`, `message`, measured value, threshold). Use cascading foreign keys (or an explicit transactional delete) so pruning a run removes its dependent rows. No function-level table is created for ML; the file prediction stores optional riskiest-function metadata. Add indexes you already know you need (`files.analysis_id`, `findings.file_id`, `analysis_runs.repository_id`).
-- [ ] **2.2** State machine: `queued → running → completed | failed`, with a `stage` field (Architecture §28: `cloning`, `discovery`, `parsing`, `metrics`, `static_analysis`, `security`, `dependencies`, `git_history`, `coverage`, `ml`, `risk`, `persisting`, `cleanup`).
-- [ ] **2.3** `POST /repositories/{id}/analyze`: authenticate → authorize → check no active run (per your concurrency rule) → create the run → schedule the background task → return 202 with the run ID. `GET /repositories/{id}/analysis` returns status and stage.
-- [ ] **2.4** Background execution: use FastAPI `BackgroundTasks` with a **synchronous** callable so blocking work does not run on the event loop **[Decided]** (Architecture §23). Keep concurrency low.
-- [ ] **2.5** **Startup reconciliation:** on application start, mark any `queued`/`running` runs as `failed` with a clear reason (the process that owned them is gone). **[Proposed]**
-- [ ] **2.6** **Deadline handling:** the 5-minute maximum **[Decided]**. A thread cannot be forcibly killed, so check a deadline between stages and between files, and abort cleanly with a "timed out" error. Subprocess calls (`git clone`) get their own timeouts.
+- [x] **2.1** Migrations for `analysis_runs` (`repository_id`, `commit_sha`, `status`, `stage`, `error_code`, `error_message`, `warnings`, `started_at`, `completed_at`), `files` (`analysis_id`, `path`, `language`, `file_kind`, `loc`, `complexity`, `coverage` nullable, plus counts for functions/classes/imports), `findings` (`file_id`, `type`, `severity`, `line`, `message`, measured value, threshold, masked excerpt nullable). Use cascading foreign keys (or an explicit transactional delete) so pruning a run removes its dependent rows. No function-level table is created for ML; the file prediction stores optional riskiest-function metadata. Add indexes you already know you need (`files.analysis_id`, `findings.file_id`, `analysis_runs.repository_id`).
+- [x] **2.2** State machine: `queued → running → completed | failed`, with a `stage` field (Architecture §28: `cloning`, `discovery`, `parsing`, `metrics`, `static_analysis`, `security`, `dependencies`, `git_history`, `coverage`, `ml`, `risk`, `persisting`, `cleanup`).
+- [x] **2.3** `POST /repositories/{id}/analyze`: authenticate → authorize → check no active run (per your concurrency rule) → create the run → schedule the background task → return 202 with the run ID. `GET /repositories/{id}/analysis` returns status and stage.
+- [x] **2.4** Background execution: use FastAPI `BackgroundTasks` with a **synchronous** callable so blocking work does not run on the event loop **[Decided]** (Architecture §23). Keep concurrency low.
+- [x] **2.5** **Startup reconciliation:** on application start, mark any `queued`/`running` runs as `failed` with a clear reason (the process that owned them is gone). **[Proposed]**
+- [x] **2.6** **Deadline handling:** the 5-minute maximum **[Decided]**. A thread cannot be forcibly killed, so check a deadline between stages and between files, and abort cleanly with a "timed out" error. Subprocess calls (`git clone`) get their own timeouts.
 
 ### B. Safe repository retrieval (`github/clone.py`)
-- [ ] **2.7** Pre-check: read the repository size reported by GitHub (in KB) and reject early if it exceeds the 50 MB limit **[Decided]**. Use `GITHUB_PUBLIC_API_TOKEN` for this call **[Decided]**.
-- [ ] **2.8** Clone with the `git` binary into a per-run temp directory (`TEMP_CLONE_DIR/<run_id>`):
+- [x] **2.7** Pre-check: read the repository size reported by GitHub (in KB) and reject early if it exceeds the 50 MB limit **[Decided]**. Use `GITHUB_PUBLIC_API_TOKEN` for this call **[Decided]**.
+- [x] **2.8** Clone with the `git` binary into a per-run temp directory (`TEMP_CLONE_DIR/run-<int>/repository`):
   - Default branch only **[Decided]**; **[Proposed]** `--single-branch`.
   - Full history of that branch (needed for `git log`).
   - Do not recurse into submodules.
   - Disable interactive prompts (`GIT_TERMINAL_PROMPT=0`), set a timeout, run without a shell (argument list).
   - Record `git rev-parse HEAD` as `commit_sha`.
-- [ ] **2.9** Post-clone verification: measure on-disk size and count supported source files; enforce ~50 MB and ~1,000 files **[Decided]**; message: "Repository too large for current analysis limits."
-- [ ] **2.10** Always remove the temp directory in a `finally` path, on success and failure. Add a periodic/startup sweep for orphaned temp directories from crashed runs. **[Proposed]**
-- [ ] **2.11** File reading safety: never follow symlinks outside the clone root; treat paths as untrusted; read files as bytes with a size cap and decode defensively.
+- [x] **2.9** Post-clone verification: measure on-disk size and count supported source files; enforce ~50 MB and ~1,000 files **[Decided]** using the separate precheck, during-clone, and post-clone size bases (P16); message: "Repository too large for current analysis limits."
+- [x] **2.10** Always remove the temp directory in a `finally` path, on success and failure. Add a periodic/startup sweep for orphaned temp directories from crashed runs. **[Proposed]**
+- [x] **2.11** File reading safety: never follow symlinks outside the clone root; treat paths as untrusted; read files as bytes with a size cap and decode defensively.
 
 ### C. File discovery (`analyzer/discovery.py`)
-- [ ] **2.12** Walk the tree; skip ignored directories (`.git`, `node_modules`, common build/output/virtualenv directories such as `dist`, `build`, `.next`, `__pycache__`, `venv`, `.venv`); skip binary files; skip very large or minified/generated files (size cap value **[Open]**, minified detection by name pattern and/or average line length).
-- [ ] **2.13** Language identification by extension: Python (`.py`), JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`), TypeScript (`.ts`, `.tsx`). Count unsupported files so the UI can show: "This repository contains unsupported files. Supported files were analyzed."
-- [ ] **2.14** Classify each supported file as **source** or **test** (directory names like `tests/`, `__tests__/`; name patterns like `test_*.py`, `*.test.ts`, `*.spec.js`). Needed for source-vs-test counts. Test files are analyzed and reported, but all UI/API summaries must distinguish source files from test files **[Decided]**. **[Proposed]** Default dashboard summaries and top findings cover source files, with a toggle to include test files; secrets found in test files are reported at lower severity because they are often fixtures.
+- [x] **2.12** Walk the tree; skip ignored directories (`.git`, `node_modules`, common build/output/virtualenv directories such as `dist`, `build`, `.next`, `__pycache__`, `venv`, `.venv`); skip binary files; skip very large or minified/generated files (size cap is 1 MiB (1,048,576 bytes), P41, minified detection by name pattern and/or average line length).
+- [x] **2.13** Language identification by extension: Python (`.py`), JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`), TypeScript (`.ts`, `.tsx`). Count unsupported files so the UI can show: "This repository contains unsupported files. Supported files were analyzed."
+- [x] **2.14** Classify each supported file as **source** or **test** (directory names like `tests/`, `__tests__/`; name patterns like `test_*.py`, `*.test.ts`, `*.spec.js`). Needed for source-vs-test counts. Test files are analyzed and reported, but all UI/API summaries must distinguish source files from test files **[Decided]**. **[Proposed]** Default dashboard summaries and top findings cover source files, with a toggle to include test files; secrets found in test files are reported at lower severity because they are often fixtures.
 
 ### D. Parsing (`analyzer/parser.py`)
-- [ ] **2.15** Wrapper around Tree-sitter that returns a tree for a given language. Use the grammars for Python, JavaScript, TypeScript, and TSX (TSX needs its own grammar). Check the Python binding's current API at implementation time, since it has changed across versions.
-- [ ] **2.16** A small traversal layer that extracts, per file: functions/methods (name, start/end line, body range), classes, imports, branch nodes, loops, calls, nesting depth. Look up node type names in each grammar's node-types definition rather than guessing.
-- [ ] **2.17** Tolerate syntax errors: Tree-sitter produces a tree with error nodes; decide per the unparseable-file policy how heavy errors are handled and recorded as a warning.
+- [x] **2.15** Wrapper around Tree-sitter that returns a tree for a given language. Use the grammars for Python, JavaScript, TypeScript, and TSX (TSX needs its own grammar). Check the Python binding's current API at implementation time, since it has changed across versions.
+- [x] **2.16** A small traversal layer that extracts, per file: functions/methods (name, start/end line, body range), classes, imports, branch nodes, loops, calls, nesting depth. Look up node type names in each grammar's node-types definition rather than guessing.
+- [x] **2.17** Tolerate syntax errors: Tree-sitter produces a tree with error nodes; decide per the unparseable-file policy how heavy errors are handled and recorded as a warning.
 
 ### E. Metrics (`analyzer/metrics.py`)
-- [ ] **2.18** Implement metrics exactly as defined at G0: LOC (and line-type counts), function/class/import counts, per-function and per-file **cyclomatic complexity**, plus the retained JM1-compatible features (operator/operand counts, branch count, and the other retained columns).
-- [ ] **2.18b** Compute the JM1-compatible feature vector **per function/method** using the G0 prediction-unit rules (nested functions, arrow functions, class methods, anonymous callbacks, and qualifying top-level executable code treated as a module-level unit). Keep these vectors in memory for the `ml` stage; do not create a function-level table.
-- [ ] **2.19** **Cyclomatic complexity rule** (starting point, **[Proposed]**): `1 + number of decision points` in a function, where decision points include `if`/`elif`/`else if`, loops, `case`/`switch` branches, `catch`/`except`, conditional expressions, and short-circuit boolean operators. Document it and test it with hand-computed examples. Define how a file-level value is derived from function values (sum vs. maximum) and keep it consistent with the ML mapping.
-- [ ] **2.20** Keep these functions pure: input is source text (or a parsed tree), output is a plain data structure. No database or network access.
+- [x] **2.18** Implement metrics exactly as defined at G0: LOC (and line-type counts), function/class/import counts, per-function and per-file **cyclomatic complexity**, plus the retained JM1-compatible features (P9 excludes `branchCount`).
+- [x] **2.18b** Compute the JM1-compatible feature vector **per function/method** using the G0 prediction-unit rules (nested functions, arrow functions, class methods, anonymous callbacks, and qualifying top-level executable code treated as a module-level unit). Keep these vectors in memory for the `ml` stage; do not create a function-level table.
+- [x] **2.19** **Cyclomatic complexity rule** (starting point, **[Proposed]**): `1 + number of decision points` in a function, where decision points include `if`/`elif`/`else if`, loops, `case`/`switch` branches, `catch`/`except`, conditional expressions, and short-circuit boolean operators. Python unguarded wildcard `case _:` is a default; guarded wildcard cases count. JavaScript/TypeScript `switch_default` does not count. Document it and test it with hand-computed examples. Define the file-level value as the maximum over concrete function units (P48) and keep it consistent with the ML mapping.
+- [x] **2.20** Keep these functions pure: input is source text (or a parsed tree), output is a plain data structure. No database or network access.
 
 ### F. Static analysis (`analyzer/static_rules.py`)
-- [ ] **2.21** Rules with the confirmed default thresholds **[Decided]**, all configurable: complexity > 10, function length > 50 LOC, file size > 500 LOC, imports > 20.
-- [ ] **2.22** Each finding records type, severity, file, line, message, measured value, and threshold (FR-STAT-2), e.g., `High complexity — 21 (threshold 10)`.
-- [ ] **2.23** Severity mapping: **[Proposed]** scale severity with how far the measured value exceeds the threshold. Document the mapping.
-- [ ] **2.24** Add lightweight duplicate-code detection to the four confirmed threshold rules **[Decided]**. Use normalized token windows or another deterministic token-based technique; keep the rule intentionally small and document false-positive limitations. Do not turn v1 into a full linter.
+- [x] **2.21** Rules with the confirmed default thresholds **[Decided]**, all configurable: complexity > 10, function length > 50 LOC, file size > 500 LOC, imports > 20.
+- [x] **2.22** Each finding records type, severity, file, line, message, measured value, and threshold (FR-STAT-2), e.g., `High complexity — 21 (threshold 10)`.
+- [x] **2.23** Severity mapping: **[Proposed]** scale severity with how far the measured value exceeds the threshold. Document the mapping.
+- [x] **2.24** Add lightweight duplicate-code detection to the four confirmed threshold rules **[Decided]**. Use normalized token windows or another deterministic token-based technique; keep the rule intentionally small and document false-positive limitations. Do not turn v1 into a full linter.
 
 ### G. Security checks (`security/`)
-- [ ] **2.25** `secrets.py`: detect assignments of string literals to names containing words like `key`, `secret`, `token`, `password`. Skip obvious placeholders and environment-variable lookups. Use the parsed tree where possible to reduce false positives from comments and docs.
-- [ ] **2.26** `unsafe_patterns.py`: a short list per language. Examples **[Proposed]**: Python — `eval`, `exec`, `pickle.loads` on untrusted data, `subprocess` with `shell=True`, `yaml.load` without a safe loader; JavaScript/TypeScript — `eval`, `new Function`, assignments to `innerHTML`, `dangerouslySetInnerHTML`, `child_process.exec` with string concatenation.
-- [ ] **2.27** **Never store the secret value.** Store only the file, line, finding type, and a masked excerpt. Otherwise your database becomes a collection of leaked credentials.
-- [ ] **2.28** Severity labels: HIGH for hard-coded secrets, MEDIUM for unsafe patterns (matching the PRD's examples).
+- [x] **2.25** `secrets.py`: detect assignments of string literals to names containing words like `key`, `secret`, `token`, `password`. Skip obvious placeholders and environment-variable lookups. Use the parsed tree where possible to reduce false positives from comments and docs.
+- [x] **2.26** `unsafe_patterns.py`: a short list per language. Examples **[Proposed]**: Python — `eval`, `exec`, `pickle.loads` on untrusted data, `subprocess` with `shell=True`, `yaml.load` without a safe loader; JavaScript/TypeScript — `eval`, `new Function`, assignments to `innerHTML`, `dangerouslySetInnerHTML`, `child_process.exec` with string concatenation.
+- [x] **2.27** **Never store the secret value.** Store only the file, line, finding type, severity, message, and a masked excerpt. Otherwise your database becomes a collection of leaked credentials.
+- [x] **2.28** Severity labels: HIGH for hard-coded secrets, MEDIUM for unsafe patterns (matching the PRD's examples).
 
 ### H. Pipeline and persistence (`analyzer/pipeline.py`)
-- [ ] **2.29** The orchestrator runs stages in order, updates `stage`, enforces the deadline, classifies failures into user-facing messages (PRD §7.3, §7.17), and persists results. Stages not yet implemented (Git, dependencies, coverage, ML) are placeholders that Phase 3–4 fill in.
-- [ ] **2.30** Batch inserts for files and findings.
-- [ ] **2.31** Results endpoints: `GET /repositories/{id}/files`, `GET /files/{id}/findings`, each using the Phase 1 authorization chain.
-- [ ] **2.32** Structured logging with run ID: analysis started/completed/failed and per-stage durations (FR-ENG-2). No tokens, cookies, or source code in logs.
-- [ ] **2.33** **Retention pruning [Decided policy]:** after a run completes successfully, delete completed runs beyond the latest 10 for that repository, with dependent rows removed (cascading foreign keys or one transactional delete). Failed runs do not count toward the 10; their retention is **[Open]** (proposal: keep only the most recent failed run per repository).
+- [x] **2.29** The orchestrator runs stages in order, updates `stage`, enforces the deadline, classifies failures into user-facing messages (PRD §7.3, §7.17), and persists results. Stages not yet implemented (Git, dependencies, coverage, ML) are placeholders that Phase 3–4 fill in.
+- [x] **2.30** Batch inserts for files and findings.
+- [x] **2.31** Results endpoints: `GET /repositories/{id}/files`, `GET /files/{id}/findings`, each using the Phase 1 authorization chain. The files endpoint returns rows only from the latest completed run (P123); findings are visible only for files belonging to completed runs (P126).
+- [x] **2.32** Structured logging with run ID: analysis started/completed/failed and per-stage durations (FR-ENG-2). No tokens, cookies, or source code in logs.
+- [x] **2.33** **Retention pruning [Decided policy]:** after a run completes successfully, delete completed runs beyond the latest 10 for that repository, with dependent rows removed (cascading foreign keys or one transactional delete). Failed runs do not count toward the 10; keep only the most recent failed run per repository.
 
 ## Tests
 - **Pure logic:** complexity on hand-computed samples; function/class/import extraction on each fixture; ignore rules; language identification; source/test classification; threshold rules; secrets (true positives and look-alike false positives); unsafe patterns.
@@ -371,11 +369,11 @@ Phase 1 complete; Gate G0 decisions available (metric definitions, method, unit-
 | False-positive security findings | Placeholder/env-lookup exclusions; keep rule list small |
 
 ## Exit criteria
-- [ ] Analyzing each fixture produces correct metrics and findings in the database.
-- [ ] A run on a real small public repository of yours completes within the limits and cleans up its temp directory.
-- [ ] Limit violations, unsupported files, and corrupt repositories produce the specified messages.
-- [ ] Restarting the backend mid-run leaves no run stuck in `running`.
-- [ ] All Phase 2 tests pass in CI; no secrets or tokens in logs.
+- [x] Analyzing each fixture produces correct metrics and findings in the database.
+- [x] A run on a real small public repository of yours completes within the limits and cleans up its temp directory.
+- [x] Limit violations, unsupported files, and corrupt repositories produce the specified messages. (Live checks were not performed; automated tests cover repository-limit, unsupported-file, and corrupt-repository behavior.)
+- [x] Restarting the backend mid-run leaves no run stuck in `running`.
+- [x] All Phase 2 tests pass in CI; no secrets or tokens in logs.
 
 ---
 
