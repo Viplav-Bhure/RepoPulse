@@ -4,8 +4,8 @@
 
 | | |
 | --- | --- |
-| **Last updated** | 2026-12-18 |
-| **Updated by** | AI builder (Phase 2 S9 exit close-out) |
+| **Last updated** | 2026-12-19 |
+| **Updated by** | AI builder (Phase 3 planning P128-P149) |
 | **Placement** | Repository root, next to `AGENTS.md` |
 
 ---
@@ -14,9 +14,9 @@
 
 | | |
 | --- | --- |
-| **Overall status** | Phase 2 Done; human-approved Phase 2 exit as of 2026-12-11 |
-| **Current phase** | Phase 2 - Analysis Core |
-| **Next task** | Phase 3 planning (PLAN ONLY) |
+| **Overall status** | Phase 3 In progress; S1 planning |
+| **Current phase** | Phase 3 - Repository Context |
+| **Next task** | S1 planning (tasks 3.1-3.6) |
 | **Blocked?** | No |
 | **Last human approval** | 2026-12-11, P127 Phase 2 exit approval |
 
@@ -32,7 +32,7 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 | 0 | Foundations (includes **Gate G0**: ML feasibility) | Done | 2026-10-10 | 2026-10-18 | - |
 | 1 | Identity and Repositories | Done | 2026-10-19 | 2026-11-07 | `v0.1` |
 | 2 | Analysis Core | Done | 2026-11-07 | 2026-12-11 | `v0.2` (tagged 2026-12-16, commit 1c7c63f) |
-| 3 | Repository Context | Not started | - | - | `v0.3` |
+| 3 | Repository Context | In progress | 2026-12-18 | - | `v0.3` |
 | 4 | ML | Not started | - | - | `v0.4` |
 | 5 | AI Explanation | Not started | - | - | `v0.5` |
 | 6 | Frontend | Not started | - | - | `v0.6` |
@@ -46,11 +46,11 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 
 | | |
 | --- | --- |
-| **Task ID** | S9 Phase 2 close-out |
-| **Title** | Real exit run, interruption check, log scan, and documentation close-out |
-| **Status** | Complete; approved by the human 2026-12-11 |
-| **Plan** | Human-verified the real-repository exit run, restart/kill recovery, temporary-clone cleanup, log redaction, and CI evidence. Reconciled the approved Phase 2 documentation items. |
-| **Notes / problems** | Repository with only unsupported files and oversized/corrupt repositories were not run live; automated tests cover those exit checks. |
+| **Task ID** | S1 (3.1-3.6) |
+| **Title** | Pure Git history module plan |
+| **Status** | PLAN ONLY; awaiting approval to implement |
+| **Plan** | Implement `git/history.py` as a pure module for bounded Git history extraction and per-run aggregate results. Use the approved 5000-commit cap and NUL-delimited numstat format. |
+| **Notes / problems** | No code or tests in this planning task. Watch 13/14/17 remain unchanged; measure only. |
 
 ### Phase 2 approved stage map
 
@@ -308,6 +308,28 @@ The full schedule is in `Phases.md` section 3. The AI must **ask** for each deci
 | P125 S8c Origin write boundary | S8c-1 | Decided (human, 2026-12-05) | "Before any DB write" means before analysis-run writes. Existing authentication/session cleanup may commit before Origin validation under the fixed authenticate -> authorize -> Origin order; do not change auth behavior in S8c-1. |
 | P126 S8c findings-run visibility | S8c-2 | Decided (human, 2026-12-06) | `get_owned_file` and `get_owned_finding` enforce ownership only, returning the same 404 for missing and non-owned resources. The findings route serves files from any completed run; a file under a queued, running, or failed run returns the same 404 as a missing or non-owned file. |
 | P127 Phase 2 exit approval | Phase 2 | Decided (human, 2026-12-11) | Phase 2 exit approved by the human 2026-12-11. |
+| P128 Phase 3 history cap | Phase 3 | Decided (human, 2026-12-19) | Persist per-run aggregates only; do not persist raw commits. Process at most 5000 commits, newest first, using `git log --max-count`. If more are available, count them with `git rev-list --count`, add a `git_history` warning with code `history_truncated` and an ASCII message containing processed and available counts, and set `repository_git_stats.history_truncated`. |
+| P129 Git history output | S1 | Decided (human, 2026-12-19) | Use NUL-delimited `git log` output with `--no-merges`, `--no-renames`, and `--numstat`. Keep only paths matching files analyzed in this run. Treat binary `-` line counts as zero. |
+| P130 Contributor identity | S1 | Decided (human, 2026-12-19) | Normalize contributors using stripped, lowercased email; if email is empty, use stripped, casefolded author name. Keep identities in memory only; never persist or log names or emails. Document counts as approximate. |
+| P131 Recent history and frequency | S1 | Decided (human, 2026-12-19) | Recent window is 90 days, passed as a module parameter in S1; add `GIT_RECENT_WINDOW_DAYS` in S2, validated 1..3650, default 90. Anchor calculations to injected analysis time; clamp future-dated commits to the anchor. `modification_frequency` is a float: commits per 30 days over the interval from the file's first commit to the anchor, with a minimum interval of 30 days. |
+| P132 Git time series | S1 | Decided (human, 2026-12-19) | Bucket commits by author date in UTC calendar months. Store only months containing commits; return buckets ascending with no zero-fill. |
+| P133 Optional stage outcomes | S2 | Decided (human, 2026-12-19) | Add `stage_outcomes` with `analysis_id` FK `ON DELETE CASCADE`, `stage`, `outcome` (`completed` or `failed`), nullable `error_code`, and unique `(analysis_id, stage)`. Use for `git_history`, `dependencies`, and `coverage`. A failed non-essential stage adds a `{stage, code, message}` warning and a failed outcome row; the run still completes. Create it in migration 0004. |
+| P134 Dependency node scope | Phase 3 | Decided (human, 2026-12-19) | Graph nodes are analyzed source files only. Test files are neither nodes nor edge endpoints. |
+| P135 Python import resolution | S3 | Decided (human, 2026-12-19) | Search repository root, then top-level `src/` (first hit wins); `__init__.py` is not required. Resolve `import a.b.c` to `a/b/c.py`, else `a/b/c/__init__.py`. For `from a.b import c`, prefer the submodule if it exists, else `a/b.py` or `a/b/__init__.py`. Relative imports use the importing file's directory: one dot is that directory and each extra dot moves up one level. Drop imports escaping the repository root and all unresolved/external imports. |
+| P136 JS/TS alias resolution | S3 | Decided (human, 2026-12-19) | For each importing file, use the nearest ancestor through repository root containing `tsconfig.json` (preferred) or `jsconfig.json`; do not follow `extends`. Parse `compilerOptions.paths` exact and single-`*` patterns. Base is `baseUrl` if present, otherwise the config directory. Resolve only to targets in the analyzed source set; otherwise external. Bare `baseUrl`-only resolution is unsupported. Parse strict JSON first, then an in-house string-aware stripper for comments and trailing commas; unparseable config disables its aliases and produces one capped warning. Read configs with workspace safe reads and a size cap. |
+| P137 Dependency edge rules | S4 | Decided (human, 2026-12-19) | Store unique directed file pairs and omit self-loops. |
+| P138 Dependency counts | S4 | Decided (human, 2026-12-19) | Per node, count distinct fan-out (`imports`) and fan-in (`imported by`). Rank common dependency points by fan-in descending, then path ascending with `COLLATE "C"`. |
+| P139 Import extraction boundary | S3 | Decided (human, 2026-12-19) | Keep import extraction in its own module; do not change metrics or G0. Accept source bytes and an existing `ParseResult` so Phase 7 can share parses. One additional parse is accepted. Check the deadline per file and measure stage duration; Watch 13 remains a Phase 7 item. |
+| P140 Coverage candidates | S5 | Decided (human, 2026-12-19) | Check only these candidates in order: `coverage.xml`, `cobertura.xml`, `coverage/cobertura-coverage.xml`, `coverage/lcov.info`, `lcov.info`, `coverage/coverage-final.json`, `coverage-final.json`. Use direct path checks and workspace safe reads for regular non-link files, not discovery exclusions. First candidate that exists and parses wins; skip invalid candidates with one `coverage_report_invalid` warning. Do not merge reports. |
+| P141 Coverage report size | S5 | Decided (human, 2026-12-19) | Maximum report size is 10 MiB per file, as a fixed constant. Larger candidates are invalid. |
+| P142 Coverage line calculation | S5 | Decided (human, 2026-12-19) | Cobertura uses class-level `<lines><line number hits>`, ignoring method-nested duplicates. lcov uses `DA` records. Istanbul uses distinct statement start lines; a line is covered if any statement starting there has hits greater than zero. Executable lines are distinct lines. Per-file coverage is `covered / executable * 100` as a float percentage; zero executable lines gives NULL. If docs or code contradict percentage units, stop and quote the conflict. |
+| P143 Coverage path mapping | S5 | Decided (human, 2026-12-19) | Convert backslashes to `/`, strip leading `./`, and reject entries containing `..` or empty segments. Match analyzed paths on whole-component suffix: exact first, then either-direction suffix; longest match wins. Ties are ambiguous and skipped. Log counts only, never paths. |
+| P144 Coverage XML hardening | S5 | Decided (human, 2026-12-19) | Add no dependency. Use stdlib Expat through `xml.etree.ElementTree.XMLParser` with a custom target. Reject any entity declaration; allow a DOCTYPE with an external identifier without fetching it; cap elements and depth. Test real-style Cobertura with DOCTYPE acceptance and reject billion-laughs and external-entity inputs. If safety cannot be proven by those tests, stop and ask about `defusedxml`; obtain its version from a real command. |
+| P145 Coverage summary | S6 | Decided (human, 2026-12-19) | Add one `coverage_summary` row per run when the coverage stage completes, including unavailable state. Store state (`available` or `unavailable`), nullable report format/path, covered/executable lines, source/test file counts, and matched/unmatched/ambiguous entry counts. A failed stage has no summary row, only its failed `stage_outcomes` row. |
+| P146 Per-file coverage scope | S6 | Decided (human, 2026-12-19) | Store per-file coverage for every matched analyzed file. Calculate the overall percentage from matched source files only. |
+| P147 Phase 3 API routes | S7 | Decided (human, 2026-12-19) | Add `GET /repositories/{id}/dependencies`, `/git`, `/history`, and `/coverage`. Each uses only the latest completed run, `get_owned_repository` (404 for non-owned), and a 200 `status: none` shape when no completed run exists; include that stage's outcome. `/git` returns repository totals and per-file stats, supports `include_tests`, P115-P126 pagination, and path `COLLATE "C"` ordering. `/history` returns the time series. Full details belong in the S7 plan. |
+| P148 Phase 3 sub-stage split | Phase 3 | Decided (human, 2026-12-19) | One commit per sub-stage: S1 Git pure module (3.1-3.6); S2 Git persistence, `stage_outcomes`, migration 0004, and Git pipeline wiring (3.7 and Git portion of 3.21); S3 dependency extraction/resolution pure module (3.8-3.10); S4 graph, edge migration, persistence, and wiring (3.11); S5 coverage reader, parsing, and math (3.14-3.18, 3.20); S6 coverage persistence, summary, and wiring (3.19); S7 API routes (3.12, 3.13, Git, history, coverage); S8 exit run and close-out. Pipeline stage order: `dependencies`, `git_history`, `coverage`. Watch 13/14/17 remain unchanged: measure only, do not change `clone.py`, and write new rows inside the existing sink transaction. P91 is the transaction-boundary reference; P95 describes module placement. |
+| P149 Phase 3 untrusted data | Phase 3 | Decided (human, 2026-12-19) | Treat Git output and coverage files as untrusted. Run Git with an argv list, no shell, `GIT_TERMINAL_PROMPT=0`, hardened config like clone, and a pipeline-deadline-bounded process using the P17 watcher approach. Propose the watcher integration in S1. Do not persist raw commits, author identities, or report contents; logs must not contain paths or emails. |
 | S8 metrics input | S8 | Decided (human, 2026-11-29) | Pass raw bytes to `extract_metrics`. P19 `decode_source_bytes` uses `utf-8-sig` and strips a BOM; metrics uses UTF-8 with replacement for line counting and preserves the BOM. Do not pass decoded text to metrics. |
 | Q1 run creation time | S2 | Decided (human, 2026-11-08) | analysis_runs.created_at is timestamptz NOT NULL DEFAULT now(). |
 | Q2 commit SHA type | S2 | Decided (human, 2026-11-08) | commit_sha is nullable String(64). |
@@ -391,6 +413,7 @@ Newest first. One entry per session. Keep entries short.
 
 | Date | Session summary | Tasks touched | Open questions raised |
 |---|---|---|---|
+| 2026-12-19 | Human approved Phase 3 decisions P128-P149. Started Phase 3 and prepared the S1 PLAN ONLY handoff; recorded P91 as the transaction-boundary reference, not P95. No code or tests run. | Phase 3; S1; P128-P149 | Confirm whether `repository_git_stats.commit_count` is processed or available commits; confirm treatment of contributors with both email and name empty; align `git rev-list --count` with `--no-merges` when detecting truncation. |
 | 2026-12-18 | Recorded the human-confirmed annotated `v0.2` tag at commit `1c7c63f` on 2026-12-16 and reconciled the 2.33 terminal-run pruning wording. | Phase 2 tag status; 2.33 | None |
 | 2026-12-11 | Human approved the Phase 2 exit; S9 evidence was recorded: SupplySense run 2 completed in 3.3 s with 8 source files and 1,955 LOC, no warnings or masked excerpts, cleanup was empty after run and restart, the kill/restart test recovered run 4 with interrupted, and two-day log scan found no secret/token values. Full PostgreSQL backend 636 passed/15 Windows-only skipped, ML 53 passed, and CI was 4 jobs green. Live unsupported-only, oversized, and corrupt runs were not performed; automated tests cover them. Applied approved documentation reconciliations in `Phases.md`, `Architecture.md`, `Progress.md`, and `README.md`. | S9; P127; 2.1-2.33; 5 exit criteria | None |
 | 2026-12-06 | Implemented approved S8c-2: results routes, strict response schemas, ownership dependencies, and PostgreSQL route/dependency tests. Used `COLLATE "C"` for stable file path ordering. Ruff check and all formatting checks passed; PostgreSQL tests were not run. Updated P126 and the Phase 2.31 documentation item. | S8c-2; 2.31; P126 | Human PostgreSQL test run, review, commit, and CI. |
