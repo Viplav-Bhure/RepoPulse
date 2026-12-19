@@ -4,7 +4,7 @@ An AI-powered repository intelligence platform that analyzes public GitHub repos
 
 See [`docs/`](docs/) for full product and architecture documentation.
 
-Status: Phase 2 - Analysis Core complete (v0.2 pending human tag after CI)
+Status: Phase 2 - Analysis Core complete (v0.2 tagged 2026-12-16, commit 1c7c63f)
 
 On `docker compose up`, the one-shot `migrate` service applies Alembic
 migrations after PostgreSQL is healthy and before the backend starts.

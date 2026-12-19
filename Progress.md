@@ -4,7 +4,7 @@
 
 | | |
 | --- | --- |
-| **Last updated** | 2026-12-11 |
+| **Last updated** | 2026-12-18 |
 | **Updated by** | AI builder (Phase 2 S9 exit close-out) |
 | **Placement** | Repository root, next to `AGENTS.md` |
 
@@ -31,7 +31,7 @@ A phase is `Done` only after the human approves its exit criteria (see `AGENTS.m
 | --- | --- | --- | --- | --- | --- |
 | 0 | Foundations (includes **Gate G0**: ML feasibility) | Done | 2026-10-10 | 2026-10-18 | - |
 | 1 | Identity and Repositories | Done | 2026-10-19 | 2026-11-07 | `v0.1` |
-| 2 | Analysis Core | Done | 2026-11-07 | 2026-12-11 | `v0.2` pending (human runs tag after CI) |
+| 2 | Analysis Core | Done | 2026-11-07 | 2026-12-11 | `v0.2` (tagged 2026-12-16, commit 1c7c63f) |
 | 3 | Repository Context | Not started | - | - | `v0.3` |
 | 4 | ML | Not started | - | - | `v0.4` |
 | 5 | AI Explanation | Not started | - | - | `v0.5` |
@@ -381,6 +381,7 @@ Later decisions (aggregation rule, risk thresholds, ML targets, graph layout, Op
 16. C1 adds ML tests to CI. Review the broad CI descriptions in `AGENTS.md` and the phase/architecture documents at close-out; ask for approval before editing. The inspected text does not clearly enumerate the four jobs or mention the new ML test step.
 17. `PRD.md` FR-STAT-1 includes "unused/poorly structured code", but Phase 2 has no task for suspicious-pattern or unused-code checks. Keep these out of S6; this is a candidate for a later phase decision and was not applied in this close-out.
 18. `Phases.md` 2.27 says to store "only the file, line, finding type, and a masked excerpt", omitting severity and message required by the finding contract. APPLIED 2026-12-11 in `Phases.md` against P5/P126.
+19. `Phases.md` 2.33 pruning wording now says to prune after every terminal run (P92/P99/P104). APPLIED 2026-12-18 against P92/P99/P104.
 
 ---
 
@@ -390,6 +391,7 @@ Newest first. One entry per session. Keep entries short.
 
 | Date | Session summary | Tasks touched | Open questions raised |
 |---|---|---|---|
+| 2026-12-18 | Recorded the human-confirmed annotated `v0.2` tag at commit `1c7c63f` on 2026-12-16 and reconciled the 2.33 terminal-run pruning wording. | Phase 2 tag status; 2.33 | None |
 | 2026-12-11 | Human approved the Phase 2 exit; S9 evidence was recorded: SupplySense run 2 completed in 3.3 s with 8 source files and 1,955 LOC, no warnings or masked excerpts, cleanup was empty after run and restart, the kill/restart test recovered run 4 with interrupted, and two-day log scan found no secret/token values. Full PostgreSQL backend 636 passed/15 Windows-only skipped, ML 53 passed, and CI was 4 jobs green. Live unsupported-only, oversized, and corrupt runs were not performed; automated tests cover them. Applied approved documentation reconciliations in `Phases.md`, `Architecture.md`, `Progress.md`, and `README.md`. | S9; P127; 2.1-2.33; 5 exit criteria | None |
 | 2026-12-06 | Implemented approved S8c-2: results routes, strict response schemas, ownership dependencies, and PostgreSQL route/dependency tests. Used `COLLATE "C"` for stable file path ordering. Ruff check and all formatting checks passed; PostgreSQL tests were not run. Updated P126 and the Phase 2.31 documentation item. | S8c-2; 2.31; P126 | Human PostgreSQL test run, review, commit, and CI. |
 | 2026-12-06 | Fixed S8c-1 route-test transaction isolation by committing the request-scoped `get_db` savepoint before closing; added positive controls for rejected analyze requests. Human PostgreSQL run had 607 passed and 3 failures from the shared-connection savepoint rollback; tests were not rerun here. Ruff check passed; all four S8c-1 files and the backend format checks passed. Recorded Watch 17 (FastAPI 0.143.0 / Starlette 1.7.0 dependency lifetime). | S8c-1 test fix; 2.3 | Human PostgreSQL rerun, review, commit, and CI. |

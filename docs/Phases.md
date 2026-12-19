@@ -347,7 +347,7 @@ Phase 1 complete; Gate G0 decisions available (metric definitions, method, unit-
 - [x] **2.30** Batch inserts for files and findings.
 - [x] **2.31** Results endpoints: `GET /repositories/{id}/files`, `GET /files/{id}/findings`, each using the Phase 1 authorization chain. The files endpoint returns rows only from the latest completed run (P123); findings are visible only for files belonging to completed runs (P126).
 - [x] **2.32** Structured logging with run ID: analysis started/completed/failed and per-stage durations (FR-ENG-2). No tokens, cookies, or source code in logs.
-- [x] **2.33** **Retention pruning [Decided policy]:** after a run completes successfully, delete completed runs beyond the latest 10 for that repository, with dependent rows removed (cascading foreign keys or one transactional delete). Failed runs do not count toward the 10; keep only the most recent failed run per repository.
+- [x] **2.33** **Retention pruning [Decided policy]:** after every terminal run (P92/P99/P104), delete completed runs beyond the latest 10 for that repository, with dependent rows removed (cascading foreign keys or one transactional delete). Failed runs do not count toward the 10; keep only the most recent failed run per repository.
 
 ## Tests
 - **Pure logic:** complexity on hand-computed samples; function/class/import extraction on each fixture; ignore rules; language identification; source/test classification; threshold rules; secrets (true positives and look-alike false positives); unsafe patterns.
