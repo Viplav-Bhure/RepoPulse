@@ -8,7 +8,17 @@ from sqlalchemy import event, func, select
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.database.models import AnalysisRun, File, Finding, Repository, User
+from app.database.models import (
+    AnalysisRun,
+    File,
+    Finding,
+    GitFileStats,
+    Repository,
+    RepositoryGitMonth,
+    RepositoryGitStats,
+    StageOutcome,
+    User,
+)
 from app.database.run_retention import (
     KEEP_COMPLETED_RUNS,
     KEEP_FAILED_RUNS,
@@ -49,6 +59,7 @@ def _create_run(
     created_at: datetime,
     *,
     with_finding: bool = False,
+    with_git_data: bool = False,
 ) -> int:
     with _session_factory(connection)() as database_session:
         run = AnalysisRun(
@@ -56,7 +67,7 @@ def _create_run(
             status=status,
             created_at=created_at,
         )
-        if with_finding:
+        if with_finding or with_git_data:
             file = File(
                 analysis=run,
                 path="src/example.py",
@@ -68,12 +79,44 @@ def _create_run(
                 imports=1,
                 complexity=2,
             )
-            Finding(
-                file=file,
-                type="complexity",
-                severity="LOW",
-                line=2,
-                message="Example finding",
+            if with_git_data:
+                GitFileStats(
+                    file=file,
+                    commit_count=1,
+                    lines_added=1,
+                    lines_removed=0,
+                    contributors=1,
+                    recent_commits=1,
+                    modification_frequency=1.0,
+                    first_commit_at=created_at,
+                )
+            if with_finding:
+                Finding(
+                    file=file,
+                    type="complexity",
+                    severity="LOW",
+                    line=2,
+                    message="Example finding",
+                )
+        if with_git_data:
+            repository_stats = RepositoryGitStats(
+                analysis=run,
+                commits_processed=1,
+                commits_available=1,
+                contributors=1,
+                files_changed=1,
+                history_truncated=False,
+            )
+            RepositoryGitMonth(
+                repository_stats=repository_stats,
+                year=created_at.year,
+                month=created_at.month,
+                commit_count=1,
+            )
+            StageOutcome(
+                analysis=run,
+                stage="git_history",
+                outcome="completed",
             )
         database_session.add(run)
         database_session.flush()
@@ -114,6 +157,37 @@ def _child_counts(connection: Connection, run_id: int) -> tuple[int, int]:
     return file_count or 0, finding_count or 0
 
 
+def _git_child_counts(connection: Connection, run_id: int) -> tuple[int, int, int, int]:
+    with _session_factory(connection)() as database_session:
+        file_stats_count = database_session.scalar(
+            select(func.count())
+            .select_from(GitFileStats)
+            .join(File)
+            .where(File.analysis_id == run_id)
+        )
+        repository_stats_count = database_session.scalar(
+            select(func.count())
+            .select_from(RepositoryGitStats)
+            .where(RepositoryGitStats.analysis_id == run_id)
+        )
+        month_count = database_session.scalar(
+            select(func.count())
+            .select_from(RepositoryGitMonth)
+            .where(RepositoryGitMonth.analysis_id == run_id)
+        )
+        outcome_count = database_session.scalar(
+            select(func.count())
+            .select_from(StageOutcome)
+            .where(StageOutcome.analysis_id == run_id)
+        )
+    return (
+        file_stats_count or 0,
+        repository_stats_count or 0,
+        month_count or 0,
+        outcome_count or 0,
+    )
+
+
 def test_eleventh_completed_run_prunes_oldest_and_cascades_and_is_idempotent(
     postgres_session: Connection,
 ) -> None:
@@ -127,6 +201,7 @@ def test_eleventh_completed_run_prunes_oldest_and_cascades_and_is_idempotent(
                 "completed",
                 first_created + timedelta(minutes=minute),
                 with_finding=True,
+                with_git_data=True,
             ),
             first_created + timedelta(minutes=minute),
         )
@@ -149,8 +224,18 @@ def test_eleventh_completed_run_prunes_oldest_and_cascades_and_is_idempotent(
         0,
         0,
     )
+    assert _git_child_counts(postgres_session, expected_order[KEEP_COMPLETED_RUNS]) == (
+        0,
+        0,
+        0,
+        0,
+    )
     assert all(
         _child_counts(postgres_session, run_id) == (1, 1)
+        for run_id in expected_order[:KEEP_COMPLETED_RUNS]
+    )
+    assert all(
+        _git_child_counts(postgres_session, run_id) == (1, 1, 1, 1)
         for run_id in expected_order[:KEEP_COMPLETED_RUNS]
     )
 

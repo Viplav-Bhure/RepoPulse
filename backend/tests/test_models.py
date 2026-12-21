@@ -1,5 +1,8 @@
 """Phase 1 model metadata tests."""
 
+from datetime import UTC, datetime
+
+import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
@@ -7,16 +10,31 @@ from alembic.migration import MigrationContext
 from sqlalchemy import (
     CHAR,
     BigInteger,
+    Boolean,
     CheckConstraint,
+    DateTime,
     Float,
     Integer,
+    SmallInteger,
     Text,
     UniqueConstraint,
+    insert,
     inspect,
     text,
 )
+from sqlalchemy.exc import IntegrityError
 
-from app.database.models import AnalysisRun, Base, File
+from app.database.models import (
+    AnalysisRun,
+    Base,
+    File,
+    GitFileStats,
+    Repository,
+    RepositoryGitMonth,
+    RepositoryGitStats,
+    StageOutcome,
+    User,
+)
 
 
 def _unique_columns(table_name: str) -> set[frozenset[str]]:
@@ -155,12 +173,178 @@ def test_analysis_foreign_keys_cascade() -> None:
         ("analysis_runs", "repository_id", "repositories.id"),
         ("files", "analysis_id", "analysis_runs.id"),
         ("findings", "file_id", "files.id"),
+        ("git_file_stats", "file_id", "files.id"),
+        ("repository_git_stats", "analysis_id", "analysis_runs.id"),
+        (
+            "repository_git_months",
+            "analysis_id",
+            "repository_git_stats.analysis_id",
+        ),
+        ("stage_outcomes", "analysis_id", "analysis_runs.id"),
     ):
         foreign_key = next(
             iter(Base.metadata.tables[table_name].c[column_name].foreign_keys)
         )
         assert foreign_key.target_fullname == target
         assert foreign_key.ondelete == "CASCADE"
+
+
+def test_git_models_have_expected_types_constraints_and_relationships() -> None:
+    git_file_stats = Base.metadata.tables["git_file_stats"]
+    repository_git_stats = Base.metadata.tables["repository_git_stats"]
+    repository_git_months = Base.metadata.tables["repository_git_months"]
+    stage_outcomes = Base.metadata.tables["stage_outcomes"]
+
+    assert isinstance(git_file_stats.c.modification_frequency.type, Float)
+    assert isinstance(git_file_stats.c.first_commit_at.type, DateTime)
+    assert git_file_stats.c.first_commit_at.type.timezone
+    assert not git_file_stats.c.first_commit_at.nullable
+    assert {constraint.name for constraint in git_file_stats.constraints} >= {
+        "ck_git_file_stats_nonnegative_counts",
+        "ck_git_file_stats_modification_frequency",
+    }
+
+    assert isinstance(repository_git_stats.c.history_truncated.type, Boolean)
+    assert {constraint.name for constraint in repository_git_stats.constraints} >= {
+        "ck_repository_git_stats_nonnegative_counts",
+        "ck_repository_git_stats_commits_available",
+    }
+
+    assert isinstance(repository_git_months.c.month.type, SmallInteger)
+    assert {constraint.name for constraint in repository_git_months.constraints} >= {
+        "ck_repository_git_months_month",
+        "ck_repository_git_months_commit_count",
+    }
+    assert tuple(repository_git_months.primary_key.columns.keys()) == (
+        "analysis_id",
+        "year",
+        "month",
+    )
+
+    assert _unique_columns("stage_outcomes") == {frozenset({"analysis_id", "stage"})}
+    assert {constraint.name for constraint in stage_outcomes.constraints} >= {
+        "ck_stage_outcomes_stage",
+        "ck_stage_outcomes_outcome",
+        "ck_stage_outcomes_error_code",
+    }
+    assert AnalysisRun.__mapper__.relationships["repository_git_stats"].uselist is False
+    assert AnalysisRun.__mapper__.relationships["repository_git_months"].viewonly
+    assert AnalysisRun.__mapper__.relationships["stage_outcomes"].passive_deletes
+    assert File.__mapper__.relationships["git_stats"].passive_deletes
+    assert RepositoryGitStats.__mapper__.relationships["months"].passive_deletes
+
+
+def test_git_persistence_constraints_and_uniqueness_are_enforced(
+    postgres_session,
+) -> None:
+    def assert_rejected(model: type[Base], values: dict[str, object]) -> None:
+        with pytest.raises(IntegrityError):
+            with postgres_session.begin_nested():
+                postgres_session.execute(insert(model).values(**values))
+
+    user_id = postgres_session.execute(
+        insert(User)
+        .values(github_user_id=900_001, username="git-stats-user")
+        .returning(User.id)
+    ).scalar_one()
+    repository_id = postgres_session.execute(
+        insert(Repository)
+        .values(
+            user_id=user_id,
+            github_repo_id=900_002,
+            name="git-stats-repository",
+            owner="git-stats-user",
+        )
+        .returning(Repository.id)
+    ).scalar_one()
+    analysis_id = postgres_session.execute(
+        insert(AnalysisRun)
+        .values(repository_id=repository_id, status="completed")
+        .returning(AnalysisRun.id)
+    ).scalar_one()
+    file_id = postgres_session.execute(
+        insert(File)
+        .values(
+            analysis_id=analysis_id,
+            path="src/git_stats.py",
+            language="python",
+            file_kind="source",
+            loc=1,
+            functions=0,
+            classes=0,
+            imports=0,
+        )
+        .returning(File.id)
+    ).scalar_one()
+
+    repository_stats = {
+        "analysis_id": analysis_id,
+        "commits_processed": 1,
+        "commits_available": 1,
+        "contributors": 1,
+        "files_changed": 1,
+        "history_truncated": False,
+    }
+    assert_rejected(
+        RepositoryGitStats,
+        {**repository_stats, "commits_processed": -1},
+    )
+    assert_rejected(
+        RepositoryGitStats,
+        {**repository_stats, "commits_available": 0},
+    )
+    postgres_session.execute(insert(RepositoryGitStats).values(**repository_stats))
+    assert_rejected(
+        RepositoryGitStats,
+        repository_stats,
+    )
+
+    file_stats = {
+        "file_id": file_id,
+        "commit_count": 1,
+        "lines_added": 2,
+        "lines_removed": 0,
+        "contributors": 1,
+        "recent_commits": 1,
+        "modification_frequency": 1.0,
+        "first_commit_at": datetime(2026, 1, 1, tzinfo=UTC),
+    }
+    assert_rejected(
+        GitFileStats,
+        {**file_stats, "lines_added": -1},
+    )
+    postgres_session.execute(insert(GitFileStats).values(**file_stats))
+
+    month = {"analysis_id": analysis_id, "year": 2026, "month": 1, "commit_count": 1}
+    assert_rejected(RepositoryGitMonth, {**month, "month": 13})
+    assert_rejected(RepositoryGitMonth, {**month, "commit_count": 0})
+    postgres_session.execute(insert(RepositoryGitMonth).values(**month))
+    assert_rejected(RepositoryGitMonth, month)
+
+    completed_outcome = {
+        "analysis_id": analysis_id,
+        "stage": "git_history",
+        "outcome": "completed",
+        "error_code": None,
+    }
+    assert_rejected(
+        StageOutcome,
+        {**completed_outcome, "stage": "unsupported"},
+    )
+    assert_rejected(
+        StageOutcome,
+        {**completed_outcome, "outcome": "unknown"},
+    )
+    assert_rejected(
+        StageOutcome,
+        {**completed_outcome, "error_code": "git_history_failed"},
+    )
+    assert_rejected(
+        StageOutcome,
+        {**completed_outcome, "outcome": "failed"},
+    )
+    postgres_session.execute(insert(StageOutcome).values(**completed_outcome))
+    assert_rejected(StageOutcome, completed_outcome)
 
 
 def test_migrations_match_metadata_on_empty_database(
@@ -191,6 +375,15 @@ def test_migrations_match_metadata_on_empty_database(
             opts={"include_object": include_object},
         )
         assert compare_metadata(context, Base.metadata) == []
+
+    command.downgrade(alembic_config, "0003_analysis")
+    with test_database_engine.connect() as connection:
+        assert not {
+            "git_file_stats",
+            "repository_git_stats",
+            "repository_git_months",
+            "stage_outcomes",
+        } & set(inspect(connection).get_table_names())
 
     command.downgrade(alembic_config, "0002_identity")
     with test_database_engine.connect() as connection:

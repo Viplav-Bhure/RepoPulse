@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -164,6 +165,25 @@ class AnalysisRun(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    repository_git_stats: Mapped["RepositoryGitStats | None"] = relationship(
+        back_populates="analysis",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    repository_git_months: Mapped[list["RepositoryGitMonth"]] = relationship(
+        "RepositoryGitMonth",
+        secondary="repository_git_stats",
+        primaryjoin="AnalysisRun.id == RepositoryGitStats.analysis_id",
+        secondaryjoin=(
+            "RepositoryGitStats.analysis_id == RepositoryGitMonth.analysis_id"
+        ),
+        viewonly=True,
+    )
+    stage_outcomes: Mapped[list["StageOutcome"]] = relationship(
+        back_populates="analysis",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
 
 class File(Base):
@@ -200,6 +220,11 @@ class File(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    git_stats: Mapped["GitFileStats | None"] = relationship(
+        back_populates="file",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
 
 class Finding(Base):
@@ -225,3 +250,137 @@ class Finding(Base):
     threshold: Mapped[int | None] = mapped_column(Integer)
     masked_excerpt: Mapped[str | None] = mapped_column(Text)
     file: Mapped[File] = relationship(back_populates="findings")
+
+
+class GitFileStats(Base):
+    __tablename__ = "git_file_stats"
+    __table_args__ = (
+        CheckConstraint(
+            "commit_count >= 0 AND lines_added >= 0 AND lines_removed >= 0 "
+            "AND contributors >= 0 AND recent_commits >= 0",
+            name="ck_git_file_stats_nonnegative_counts",
+        ),
+        CheckConstraint(
+            "modification_frequency >= 0",
+            name="ck_git_file_stats_modification_frequency",
+        ),
+    )
+
+    file_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "files.id",
+            ondelete="CASCADE",
+            name="fk_git_file_stats_file_id_files",
+        ),
+        primary_key=True,
+    )
+    commit_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    lines_added: Mapped[int] = mapped_column(Integer, nullable=False)
+    lines_removed: Mapped[int] = mapped_column(Integer, nullable=False)
+    contributors: Mapped[int] = mapped_column(Integer, nullable=False)
+    recent_commits: Mapped[int] = mapped_column(Integer, nullable=False)
+    modification_frequency: Mapped[float] = mapped_column(Float, nullable=False)
+    first_commit_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    file: Mapped[File] = relationship(back_populates="git_stats")
+
+
+class RepositoryGitStats(Base):
+    __tablename__ = "repository_git_stats"
+    __table_args__ = (
+        CheckConstraint(
+            "commits_processed >= 0 AND commits_available >= 0 "
+            "AND contributors >= 0 AND files_changed >= 0",
+            name="ck_repository_git_stats_nonnegative_counts",
+        ),
+        CheckConstraint(
+            "commits_available >= commits_processed",
+            name="ck_repository_git_stats_commits_available",
+        ),
+    )
+
+    analysis_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "analysis_runs.id",
+            ondelete="CASCADE",
+            name="fk_repository_git_stats_analysis_id_analysis_runs",
+        ),
+        primary_key=True,
+    )
+    commits_processed: Mapped[int] = mapped_column(Integer, nullable=False)
+    commits_available: Mapped[int] = mapped_column(Integer, nullable=False)
+    contributors: Mapped[int] = mapped_column(Integer, nullable=False)
+    files_changed: Mapped[int] = mapped_column(Integer, nullable=False)
+    history_truncated: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    analysis: Mapped[AnalysisRun] = relationship(back_populates="repository_git_stats")
+    months: Mapped[list["RepositoryGitMonth"]] = relationship(
+        back_populates="repository_stats",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class RepositoryGitMonth(Base):
+    __tablename__ = "repository_git_months"
+    __table_args__ = (
+        CheckConstraint(
+            "month >= 1 AND month <= 12",
+            name="ck_repository_git_months_month",
+        ),
+        CheckConstraint(
+            "commit_count > 0",
+            name="ck_repository_git_months_commit_count",
+        ),
+    )
+
+    analysis_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "repository_git_stats.analysis_id",
+            ondelete="CASCADE",
+            name="fk_repository_git_months_analysis_id_repository_git_stats",
+        ),
+        primary_key=True,
+    )
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    month: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    commit_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    repository_stats: Mapped[RepositoryGitStats] = relationship(back_populates="months")
+
+
+class StageOutcome(Base):
+    __tablename__ = "stage_outcomes"
+    __table_args__ = (
+        CheckConstraint(
+            "stage IN ('git_history', 'dependencies', 'coverage')",
+            name="ck_stage_outcomes_stage",
+        ),
+        CheckConstraint(
+            "outcome IN ('completed', 'failed')",
+            name="ck_stage_outcomes_outcome",
+        ),
+        CheckConstraint(
+            "(outcome = 'completed' AND error_code IS NULL) OR "
+            "(outcome = 'failed' AND error_code IS NOT NULL)",
+            name="ck_stage_outcomes_error_code",
+        ),
+        UniqueConstraint(
+            "analysis_id",
+            "stage",
+            name="uq_stage_outcomes_analysis_id_stage",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    analysis_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "analysis_runs.id",
+            ondelete="CASCADE",
+            name="fk_stage_outcomes_analysis_id_analysis_runs",
+        ),
+        nullable=False,
+    )
+    stage: Mapped[str] = mapped_column(String, nullable=False)
+    outcome: Mapped[str] = mapped_column(String, nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String)
+    analysis: Mapped[AnalysisRun] = relationship(back_populates="stage_outcomes")
